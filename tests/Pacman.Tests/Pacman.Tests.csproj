@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../../src/Pacman.GameLogic/Pacman.GameLogic.csproj" />
+    <ProjectReference Include="../../src/Pacman.Server/Pacman.Server.csproj" />
     <ProjectReference Include="../../src/Pacman.Shared/Pacman.Shared.csproj" />
   </ItemGroup>
 

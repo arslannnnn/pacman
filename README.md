@@ -23,7 +23,13 @@ dotnet test Pacman.slnx --no-build
 dotnet run --project src/Pacman.Server
 ```
 
-На текущем этапе сервер только сообщает о готовности. Сетевой код ещё не реализован.
+По умолчанию сервер слушает `127.0.0.1:5000`. Адрес и порт можно изменить аргументами после `--`:
+
+```bash
+dotnet run --project src/Pacman.Server -- --address 0.0.0.0 --port 5050
+```
+
+Остановка выполняется сочетанием `Ctrl+C`. Сервер использует TCP и только базовый `System.Net.Sockets.Socket`, одновременно обслуживает независимые соединения и на текущем этапе поддерживает последовательность `hello → welcome → ping → pong`.
 
 ## Запуск клиента
 
@@ -42,4 +48,4 @@ dotnet run --project src/Pacman.Client
 - `tests/Pacman.Tests` — модульные тесты без графики;
 - `docs/architecture.md` — архитектура и зависимости;
 - `docs/responsibilities.md` — зоны ответственности команды;
-- `docs/protocol.md` — начальное описание сетевого протокола.
+- `docs/protocol.md` — версия и полное описание текущего сетевого протокола.

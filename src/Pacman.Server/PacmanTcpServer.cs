@@ -1,0 +1,335 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Sockets;
+using Pacman.Shared;
+
+namespace Pacman.Server;
+
+public sealed class PacmanTcpServer : IAsyncDisposable
+{
+    private const int ListenBacklog = 128;
+    private const int MaxClientNameLength = 64;
+
+    private readonly IPAddress _address;
+    private readonly int _port;
+    private readonly Action<string>? _log;
+    private readonly ConcurrentDictionary<Guid, ClientConnection> _connections = new();
+    private readonly SemaphoreSlim _lifecycleLock = new(1, 1);
+
+    private Socket? _listener;
+    private CancellationTokenSource? _serverCancellation;
+    private Task? _acceptLoop;
+    private IPEndPoint? _localEndPoint;
+
+    public PacmanTcpServer(IPAddress address, int port, Action<string>? log = null)
+    {
+        ArgumentNullException.ThrowIfNull(address);
+
+        if (port is < 0 or > 65535)
+        {
+            throw new ArgumentOutOfRangeException(nameof(port), "Port must be in the range 0..65535.");
+        }
+
+        _address = address;
+        _port = port;
+        _log = log;
+    }
+
+    public IPEndPoint? LocalEndPoint => _localEndPoint;
+
+    public int ActiveConnectionCount => _connections.Count;
+
+    public bool IsRunning => _listener is not null;
+
+    public async Task StartAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        await _lifecycleLock.WaitAsync(cancellationToken);
+
+        try
+        {
+            if (_listener is not null)
+            {
+                throw new InvalidOperationException("Server is already running.");
+            }
+
+            var listener = new Socket(_address.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
+
+            try
+            {
+                listener.Bind(new IPEndPoint(_address, _port));
+                listener.Listen(ListenBacklog);
+            }
+            catch
+            {
+                listener.Dispose();
+                throw;
+            }
+
+            _serverCancellation = new CancellationTokenSource();
+            _listener = listener;
+            _localEndPoint = (IPEndPoint)listener.LocalEndPoint!;
+            _acceptLoop = AcceptConnectionsAsync(listener, _serverCancellation.Token);
+        }
+        finally
+        {
+            _lifecycleLock.Release();
+        }
+    }
+
+    public async Task StopAsync(CancellationToken cancellationToken = default)
+    {
+        await _lifecycleLock.WaitAsync(cancellationToken);
+
+        try
+        {
+            if (_listener is null)
+            {
+                return;
+            }
+
+            Socket listener = _listener;
+            CancellationTokenSource serverCancellation = _serverCancellation!;
+            Task acceptLoop = _acceptLoop!;
+
+            _listener = null;
+            _serverCancellation = null;
+            _acceptLoop = null;
+
+            serverCancellation.Cancel();
+            listener.Dispose();
+
+            // Once shutdown has started, complete cleanup even if the caller's token
+            // is cancelled so that no active socket is left behind.
+            await acceptLoop;
+
+            ClientConnection[] activeConnections = _connections.Values.ToArray();
+
+            foreach (ClientConnection connection in activeConnections)
+            {
+                connection.Close();
+            }
+
+            await Task.WhenAll(activeConnections.Select(connection => connection.ProcessingTask));
+
+            serverCancellation.Dispose();
+        }
+        finally
+        {
+            _lifecycleLock.Release();
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await StopAsync();
+    }
+
+    private async Task AcceptConnectionsAsync(Socket listener, CancellationToken cancellationToken)
+    {
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            try
+            {
+                Socket socket = await listener.AcceptAsync(cancellationToken);
+
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    socket.Dispose();
+                    break;
+                }
+
+                var connection = new ClientConnection(Guid.NewGuid(), socket);
+                _connections[connection.Id] = connection;
+                connection.ProcessingTask = ProcessClientAsync(connection, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (ObjectDisposedException) when (cancellationToken.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (SocketException exception)
+            {
+                _log?.Invoke($"Ошибка при приёме подключения: {exception.SocketErrorCode}.");
+
+                try
+                {
+                    await Task.Delay(TimeSpan.FromMilliseconds(100), cancellationToken);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    break;
+                }
+            }
+        }
+    }
+
+    private async Task ProcessClientAsync(
+        ClientConnection connection,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            ProtocolMessage? firstMessage = await connection.Transport.ReceiveAsync(cancellationToken);
+
+            if (firstMessage is null)
+            {
+                return;
+            }
+
+            if (firstMessage is not HelloMessage hello)
+            {
+                await connection.Transport.SendAsync(
+                    new ErrorMessage("expected_hello", "The first message must be 'hello'."),
+                    cancellationToken);
+                return;
+            }
+
+            if (hello.ProtocolVersion != ProtocolConstants.CurrentVersion)
+            {
+                await connection.Transport.SendAsync(
+                    new ErrorMessage(
+                        "incompatible_protocol_version",
+                        $"Server requires protocol version {ProtocolConstants.CurrentVersion}."),
+                    cancellationToken);
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(hello.ClientName)
+                || hello.ClientName.Length > MaxClientNameLength)
+            {
+                await connection.Transport.SendAsync(
+                    new ErrorMessage(
+                        "invalid_client_name",
+                        $"Client name must contain 1..{MaxClientNameLength} characters."),
+                    cancellationToken);
+                return;
+            }
+
+            connection.ClientName = hello.ClientName;
+            connection.IsHandshakeComplete = true;
+
+            await connection.Transport.SendAsync(
+                new WelcomeMessage(ProtocolConstants.CurrentVersion, connection.Id),
+                cancellationToken);
+
+            while (!cancellationToken.IsCancellationRequested)
+            {
+                ProtocolMessage? message = await connection.Transport.ReceiveAsync(cancellationToken);
+
+                if (message is null)
+                {
+                    return;
+                }
+
+                if (message is PingMessage ping)
+                {
+                    await connection.Transport.SendAsync(
+                        new PongMessage(ping.RequestId),
+                        cancellationToken);
+                }
+                else
+                {
+                    await connection.Transport.SendAsync(
+                        new ErrorMessage(
+                            "unexpected_message",
+                            $"Message type '{message.Type}' is not valid in the connected state."),
+                        cancellationToken);
+                }
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            _log?.Invoke($"Соединение {connection.Id} остановлено вместе с сервером.");
+        }
+        catch (ObjectDisposedException) when (cancellationToken.IsCancellationRequested)
+        {
+            _log?.Invoke($"Сокет соединения {connection.Id} закрыт при остановке сервера.");
+        }
+        catch (ProtocolException exception)
+        {
+            _log?.Invoke($"Ошибка протокола у соединения {connection.Id}: {exception.Message}");
+            await TrySendProtocolErrorAsync(connection, cancellationToken);
+        }
+        catch (EndOfStreamException exception)
+        {
+            _log?.Invoke($"Неполный кадр от соединения {connection.Id}: {exception.Message}");
+        }
+        catch (SocketException exception)
+        {
+            _log?.Invoke($"Соединение {connection.Id} закрыто с ошибкой {exception.SocketErrorCode}.");
+        }
+        catch (IOException exception)
+        {
+            _log?.Invoke($"Ошибка ввода-вывода соединения {connection.Id}: {exception.Message}");
+        }
+        finally
+        {
+            _connections.TryRemove(connection.Id, out _);
+            connection.Dispose();
+        }
+    }
+
+    private async Task TrySendProtocolErrorAsync(
+        ClientConnection connection,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await connection.Transport.SendAsync(
+                new ErrorMessage("invalid_message", "The received frame or JSON message is invalid."),
+                cancellationToken);
+        }
+        catch (Exception exception) when (
+            exception is SocketException
+                or IOException
+                or ObjectDisposedException
+                or OperationCanceledException)
+        {
+            _log?.Invoke(
+                $"Не удалось отправить ошибку протокола соединению {connection.Id}: {exception.Message}");
+        }
+    }
+
+    private sealed class ClientConnection : IDisposable
+    {
+        private int _closed;
+
+        public ClientConnection(Guid id, Socket socket)
+        {
+            Id = id;
+            Socket = socket;
+            Transport = new SocketMessageTransport(socket);
+        }
+
+        public Guid Id { get; }
+
+        public Socket Socket { get; }
+
+        public SocketMessageTransport Transport { get; }
+
+        public Task ProcessingTask { get; set; } = Task.CompletedTask;
+
+        public string? ClientName { get; set; }
+
+        public bool IsHandshakeComplete { get; set; }
+
+        public void Close()
+        {
+            if (Interlocked.Exchange(ref _closed, 1) == 0)
+            {
+                Socket.Close();
+            }
+        }
+
+        public void Dispose()
+        {
+            Close();
+            Transport.Dispose();
+            Socket.Dispose();
+        }
+    }
+}
