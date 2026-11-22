@@ -13,9 +13,12 @@ public sealed class PacmanTcpServer : IAsyncDisposable
 
     public static TimeSpan DefaultHandshakeTimeout { get; } = TimeSpan.FromSeconds(5);
 
+    public static TimeSpan DefaultIdleTimeout { get; } = TimeSpan.FromSeconds(60);
+
     private readonly IPAddress _address;
     private readonly int _port;
     private readonly TimeSpan _handshakeTimeout;
+    private readonly TimeSpan _idleTimeout;
     private readonly Action<string>? _log;
     private readonly GameSessionCoordinator _coordinator;
     private readonly ConcurrentDictionary<Guid, ClientConnection> _connections = new();
@@ -33,7 +36,8 @@ public sealed class PacmanTcpServer : IAsyncDisposable
         int port,
         Action<string>? log = null,
         MatchManager? matchManager = null,
-        TimeSpan? handshakeTimeout = null)
+        TimeSpan? handshakeTimeout = null,
+        TimeSpan? idleTimeout = null)
     {
         ArgumentNullException.ThrowIfNull(address);
 
@@ -43,18 +47,15 @@ public sealed class PacmanTcpServer : IAsyncDisposable
         }
 
         TimeSpan configuredHandshakeTimeout = handshakeTimeout ?? DefaultHandshakeTimeout;
+        TimeSpan configuredIdleTimeout = idleTimeout ?? DefaultIdleTimeout;
 
-        if (configuredHandshakeTimeout <= TimeSpan.Zero
-            || configuredHandshakeTimeout > TimeSpan.FromMilliseconds(uint.MaxValue - 1))
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(handshakeTimeout),
-                "Handshake timeout must be a positive supported cancellation delay.");
-        }
+        ValidateTimeout(configuredHandshakeTimeout, nameof(handshakeTimeout));
+        ValidateTimeout(configuredIdleTimeout, nameof(idleTimeout));
 
         _address = address;
         _port = port;
         _handshakeTimeout = configuredHandshakeTimeout;
+        _idleTimeout = configuredIdleTimeout;
         _log = log;
         _coordinator = new GameSessionCoordinator(matchManager, log: log);
     }
@@ -276,7 +277,27 @@ public sealed class PacmanTcpServer : IAsyncDisposable
 
             while (!cancellationToken.IsCancellationRequested)
             {
-                ProtocolMessage? message = await connection.Transport.ReceiveAsync(cancellationToken);
+                ProtocolMessage? message;
+
+                using (var idleCancellation =
+                    CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+                {
+                    idleCancellation.CancelAfter(_idleTimeout);
+
+                    try
+                    {
+                        message = await connection.Transport.ReceiveAsync(
+                            idleCancellation.Token);
+                    }
+                    catch (OperationCanceledException) when (
+                        idleCancellation.IsCancellationRequested
+                        && !cancellationToken.IsCancellationRequested)
+                    {
+                        _log?.Invoke(
+                            $"Соединение {connection.Id} не проявляло входящей активности {_idleTimeout}.");
+                        return;
+                    }
+                }
 
                 if (message is null)
                 {
@@ -328,6 +349,17 @@ public sealed class PacmanTcpServer : IAsyncDisposable
             _coordinator.Disconnect(connection.Id);
             _connections.TryRemove(connection.Id, out _);
             connection.Dispose();
+        }
+    }
+
+    private static void ValidateTimeout(TimeSpan timeout, string parameterName)
+    {
+        if (timeout <= TimeSpan.Zero
+            || timeout > TimeSpan.FromMilliseconds(uint.MaxValue - 1))
+        {
+            throw new ArgumentOutOfRangeException(
+                parameterName,
+                "Timeout must be a positive supported cancellation delay.");
         }
     }
 
