@@ -14,4 +14,6 @@ public sealed class GhostState
     public GridPosition StartPosition { get; }
 
     public GridPosition Position { get; internal set; }
+
+    public Direction Direction { get; internal set; }
 }

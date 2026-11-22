@@ -43,7 +43,11 @@ public sealed class GameEngineScoringTests
             "#---G--.#",
             "#########",
         ];
-        GameEngine engine = GameEngineTestHelper.CreateStartedEngine(layout);
+        var options = new GameEngineOptions
+        {
+            GhostMovementStepInterval = TimeSpan.FromSeconds(10),
+        };
+        GameEngine engine = GameEngineTestHelper.CreateStartedEngine(layout, options);
         var sharedPelletPosition = new GridPosition(2, 1);
 
         engine.ApplyCommand(new PlayerCommand(GameEngineTestHelper.PlayerOneId, Direction.Right));

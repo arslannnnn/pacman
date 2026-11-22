@@ -12,7 +12,8 @@ public sealed class GameEngine
 
     private readonly GameEngineOptions _options;
     private readonly PlayerState[] _players;
-    private TimeSpan _movementAccumulator;
+    private TimeSpan _playerMovementAccumulator;
+    private TimeSpan _ghostMovementAccumulator;
 
     public GameEngine(
         Maze maze,
@@ -96,20 +97,34 @@ public sealed class GameEngine
 
         State.ElapsedTime += TickDuration;
         UpdateRespawnProtection();
-        _movementAccumulator += TickDuration;
+        bool playerStep = AdvanceAccumulator(
+            ref _playerMovementAccumulator,
+            _options.MovementStepInterval);
+        bool ghostStep = AdvanceAccumulator(
+            ref _ghostMovementAccumulator,
+            _options.GhostMovementStepInterval);
 
-        while (_movementAccumulator >= _options.MovementStepInterval
-            && State.Status == GameStatus.Running)
+        GridPosition[] previousPlayerPositions = _players
+            .Select(player => player.Position)
+            .ToArray();
+        GridPosition[] previousGhostPositions = State.Ghosts
+            .Select(ghost => ghost.Position)
+            .ToArray();
+
+        if (playerStep)
         {
-            _movementAccumulator -= _options.MovementStepInterval;
             MovePlayersSimultaneously();
-            HandleGhostCollisions();
+        }
 
-            if (State.Status != GameStatus.Running)
-            {
-                break;
-            }
+        if (ghostStep)
+        {
+            GhostMovementSystem.MoveGhosts(State.Maze, State.Ghosts);
+        }
 
+        HandleGhostCollisions(previousPlayerPositions, previousGhostPositions);
+
+        if (playerStep && State.Status == GameStatus.Running)
+        {
             CollectPellets();
         }
 
@@ -126,6 +141,19 @@ public sealed class GameEngine
             or Direction.Down
             or Direction.Left
             or Direction.Right;
+    }
+
+    private static bool AdvanceAccumulator(ref TimeSpan accumulator, TimeSpan interval)
+    {
+        accumulator += TickDuration;
+
+        if (accumulator < interval)
+        {
+            return false;
+        }
+
+        accumulator -= interval;
+        return true;
     }
 
     private void UpdateRespawnProtection()
@@ -151,6 +179,18 @@ public sealed class GameEngine
         GridPosition firstTarget = GetProposedPosition(first);
         GridPosition secondTarget = GetProposedPosition(second);
 
+        if (first.IsEliminated)
+        {
+            second.Position = secondTarget;
+            return;
+        }
+
+        if (second.IsEliminated)
+        {
+            first.Position = firstTarget;
+            return;
+        }
+
         bool sameDestination = firstTarget == secondTarget;
         bool swappingPositions = firstTarget == second.Position
             && secondTarget == first.Position;
@@ -175,17 +215,45 @@ public sealed class GameEngine
         return State.Maze.IsWalkable(target) ? target : player.Position;
     }
 
-    private void HandleGhostCollisions()
+    private void HandleGhostCollisions(
+        IReadOnlyList<GridPosition> previousPlayerPositions,
+        IReadOnlyList<GridPosition> previousGhostPositions)
     {
         HashSet<GridPosition> ghostPositions = State.Ghosts
             .Select(ghost => ghost.Position)
             .ToHashSet();
 
-        foreach (PlayerState player in _players)
+        for (int playerIndex = 0; playerIndex < _players.Length; playerIndex++)
         {
+            PlayerState player = _players[playerIndex];
+
             if (player.IsEliminated
-                || player.RespawnProtectionRemaining > TimeSpan.Zero
-                || !ghostPositions.Contains(player.Position))
+                || player.RespawnProtectionRemaining > TimeSpan.Zero)
+            {
+                continue;
+            }
+
+            bool collided = ghostPositions.Contains(player.Position);
+
+            for (int ghostIndex = 0;
+                !collided && ghostIndex < State.Ghosts.Count;
+                ghostIndex++)
+            {
+                GhostState ghost = State.Ghosts[ghostIndex];
+                bool playerMoved = previousPlayerPositions[playerIndex] != player.Position;
+                bool ghostMoved = previousGhostPositions[ghostIndex] != ghost.Position;
+
+                bool startedTogether = previousPlayerPositions[playerIndex]
+                    == previousGhostPositions[ghostIndex];
+                bool swappedPositions = playerMoved
+                    && ghostMoved
+                    && previousPlayerPositions[playerIndex] == ghost.Position
+                    && player.Position == previousGhostPositions[ghostIndex];
+
+                collided = startedTogether || swappedPositions;
+            }
+
+            if (!collided)
             {
                 continue;
             }
@@ -197,6 +265,10 @@ public sealed class GameEngine
             {
                 player.Position = FindSafeRespawnPosition(player, ghostPositions);
                 player.RespawnProtectionRemaining = _options.RespawnProtectionDuration;
+            }
+            else
+            {
+                player.RespawnProtectionRemaining = TimeSpan.Zero;
             }
         }
 
@@ -211,7 +283,7 @@ public sealed class GameEngine
         IReadOnlySet<GridPosition> ghostPositions)
     {
         var occupiedByOtherPlayers = _players
-            .Where(other => other.Id != player.Id)
+            .Where(other => other.Id != player.Id && !other.IsEliminated)
             .Select(other => other.Position)
             .ToHashSet();
 
