@@ -15,6 +15,18 @@ public static class MessageTypes
     public const string Ping = "ping";
     public const string Pong = "pong";
     public const string Error = "error";
+    public const string CreateRoom = "create_room";
+    public const string RoomCreated = "room_created";
+    public const string ListRooms = "list_rooms";
+    public const string RoomList = "room_list";
+    public const string JoinRoom = "join_room";
+    public const string RoomJoined = "room_joined";
+    public const string LeaveRoom = "leave_room";
+    public const string RoomLeft = "room_left";
+    public const string RoomState = "room_state";
+    public const string PlayerInput = "player_input";
+    public const string GameState = "game_state";
+    public const string GameOver = "game_over";
 }
 
 public sealed record HelloMessage(int ProtocolVersion, string ClientName) : ProtocolMessage

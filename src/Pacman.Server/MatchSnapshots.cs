@@ -33,6 +33,24 @@ public sealed class GameStateSnapshot
         Status = state.Status;
         ElapsedTime = state.ElapsedTime;
         RemainingPelletCount = state.RemainingPelletCount;
+        Width = state.Maze.Width;
+        Height = state.Maze.Height;
+        var walls = new List<GridPosition>();
+
+        for (int y = 0; y < state.Maze.Height; y++)
+        {
+            for (int x = 0; x < state.Maze.Width; x++)
+            {
+                var position = new GridPosition(x, y);
+
+                if (state.Maze.GetTile(position) == TileType.Wall)
+                {
+                    walls.Add(position);
+                }
+            }
+        }
+
+        Walls = walls.AsReadOnly();
         Players = Array.AsReadOnly(state.Players.Values
             .OrderBy(player => player.Id)
             .Select(player => new PlayerSnapshot(
@@ -67,6 +85,12 @@ public sealed class GameStateSnapshot
 
     public int RemainingPelletCount { get; }
 
+    public int Width { get; }
+
+    public int Height { get; }
+
+    public ReadOnlyCollection<GridPosition> Walls { get; }
+
     public ReadOnlyCollection<PlayerSnapshot> Players { get; }
 
     public ReadOnlyCollection<GhostSnapshot> Ghosts { get; }
@@ -82,7 +106,8 @@ public sealed class MatchRoomSnapshot
         Guid roomId,
         MatchRoomStatus status,
         IEnumerable<Guid> participants,
-        GameState? gameState)
+        GameState? gameState,
+        TimeSpan matchDuration)
     {
         RoomId = roomId;
         Status = status;
@@ -93,6 +118,7 @@ public sealed class MatchRoomSnapshot
                 index + 1))
             .ToArray());
         GameState = gameState is null ? null : new GameStateSnapshot(gameState);
+        MatchDuration = matchDuration;
     }
 
     public Guid RoomId { get; }
@@ -102,6 +128,8 @@ public sealed class MatchRoomSnapshot
     public ReadOnlyCollection<ParticipantSnapshot> Participants { get; }
 
     public GameStateSnapshot? GameState { get; }
+
+    public TimeSpan MatchDuration { get; }
 
     public MatchResultSnapshot? Result => GameState?.Result;
 }

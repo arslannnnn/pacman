@@ -193,7 +193,8 @@ public sealed class MatchRoom
                 RoomId,
                 _status,
                 _participants,
-                _engine?.State);
+                _engine?.State,
+                _engineOptions.MatchDuration);
         }
     }
 

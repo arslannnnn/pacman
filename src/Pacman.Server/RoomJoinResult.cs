@@ -8,4 +8,5 @@ public enum RoomJoinResult
     AlreadyInAnotherRoom,
     RoomFull,
     RoomFinished,
+    RoomLimitReached,
 }

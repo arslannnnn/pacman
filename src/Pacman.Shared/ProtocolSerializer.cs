@@ -64,6 +64,18 @@ public static class ProtocolSerializer
                 MessageTypes.Ping => DeserializeMessage<PingMessage>(utf8Json),
                 MessageTypes.Pong => DeserializeMessage<PongMessage>(utf8Json),
                 MessageTypes.Error => DeserializeMessage<ErrorMessage>(utf8Json),
+                MessageTypes.CreateRoom => DeserializeMessage<CreateRoomMessage>(utf8Json),
+                MessageTypes.RoomCreated => DeserializeMessage<RoomCreatedMessage>(utf8Json),
+                MessageTypes.ListRooms => DeserializeMessage<ListRoomsMessage>(utf8Json),
+                MessageTypes.RoomList => DeserializeMessage<RoomListMessage>(utf8Json),
+                MessageTypes.JoinRoom => DeserializeMessage<JoinRoomMessage>(utf8Json),
+                MessageTypes.RoomJoined => DeserializeMessage<RoomJoinedMessage>(utf8Json),
+                MessageTypes.LeaveRoom => DeserializeMessage<LeaveRoomMessage>(utf8Json),
+                MessageTypes.RoomLeft => DeserializeMessage<RoomLeftMessage>(utf8Json),
+                MessageTypes.RoomState => DeserializeMessage<RoomStateMessage>(utf8Json),
+                MessageTypes.PlayerInput => DeserializeMessage<PlayerInputMessage>(utf8Json),
+                MessageTypes.GameState => DeserializeMessage<GameStateMessage>(utf8Json),
+                MessageTypes.GameOver => DeserializeMessage<GameOverMessage>(utf8Json),
                 _ => throw new ProtocolException($"Unknown message type '{type}'."),
             };
         }

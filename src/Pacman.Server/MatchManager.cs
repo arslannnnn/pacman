@@ -63,6 +63,51 @@ public sealed class MatchManager
         }
     }
 
+    public RoomJoinResult TryCreateRoomAndJoin(Guid participantId, out Guid roomId)
+    {
+        lock (_sync)
+        {
+            if (_participantRooms.ContainsKey(participantId))
+            {
+                roomId = Guid.Empty;
+                return RoomJoinResult.AlreadyInAnotherRoom;
+            }
+
+            if (_rooms.Count >= _maximumRooms)
+            {
+                roomId = Guid.Empty;
+                return RoomJoinResult.RoomLimitReached;
+            }
+
+            do
+            {
+                roomId = Guid.NewGuid();
+            }
+            while (_rooms.ContainsKey(roomId));
+
+            var room = new MatchRoom(roomId, _mazeFactory(), _engineOptions);
+            RoomJoinResult result = room.TryAddParticipant(participantId);
+
+            if (result != RoomJoinResult.Joined)
+            {
+                roomId = Guid.Empty;
+                return result;
+            }
+
+            _rooms.Add(roomId, room);
+            _participantRooms.Add(participantId, roomId);
+            return RoomJoinResult.Joined;
+        }
+    }
+
+    public bool TryGetParticipantRoom(Guid participantId, out Guid roomId)
+    {
+        lock (_sync)
+        {
+            return _participantRooms.TryGetValue(participantId, out roomId);
+        }
+    }
+
     public MatchRoomSnapshot? GetRoomSnapshot(Guid roomId)
     {
         MatchRoom? room;

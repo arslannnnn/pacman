@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
+using Pacman.GameLogic;
 using Pacman.Shared;
 
 namespace Pacman.Server;
@@ -13,15 +14,22 @@ public sealed class PacmanTcpServer : IAsyncDisposable
     private readonly IPAddress _address;
     private readonly int _port;
     private readonly Action<string>? _log;
+    private readonly GameSessionCoordinator _coordinator;
     private readonly ConcurrentDictionary<Guid, ClientConnection> _connections = new();
     private readonly SemaphoreSlim _lifecycleLock = new(1, 1);
 
     private Socket? _listener;
     private CancellationTokenSource? _serverCancellation;
     private Task? _acceptLoop;
+    private Task? _tickLoop;
+    private Task? _snapshotLoop;
     private IPEndPoint? _localEndPoint;
 
-    public PacmanTcpServer(IPAddress address, int port, Action<string>? log = null)
+    public PacmanTcpServer(
+        IPAddress address,
+        int port,
+        Action<string>? log = null,
+        MatchManager? matchManager = null)
     {
         ArgumentNullException.ThrowIfNull(address);
 
@@ -33,6 +41,7 @@ public sealed class PacmanTcpServer : IAsyncDisposable
         _address = address;
         _port = port;
         _log = log;
+        _coordinator = new GameSessionCoordinator(matchManager, log: log);
     }
 
     public IPEndPoint? LocalEndPoint => _localEndPoint;
@@ -40,6 +49,8 @@ public sealed class PacmanTcpServer : IAsyncDisposable
     public int ActiveConnectionCount => _connections.Count;
 
     public bool IsRunning => _listener is not null;
+
+    public MatchManager MatchManager => _coordinator.MatchManager;
 
     public async Task StartAsync(CancellationToken cancellationToken = default)
     {
@@ -70,6 +81,8 @@ public sealed class PacmanTcpServer : IAsyncDisposable
             _listener = listener;
             _localEndPoint = (IPEndPoint)listener.LocalEndPoint!;
             _acceptLoop = AcceptConnectionsAsync(listener, _serverCancellation.Token);
+            _tickLoop = RunTickLoopAsync(_serverCancellation.Token);
+            _snapshotLoop = RunSnapshotLoopAsync(_serverCancellation.Token);
         }
         finally
         {
@@ -91,10 +104,14 @@ public sealed class PacmanTcpServer : IAsyncDisposable
             Socket listener = _listener;
             CancellationTokenSource serverCancellation = _serverCancellation!;
             Task acceptLoop = _acceptLoop!;
+            Task tickLoop = _tickLoop!;
+            Task snapshotLoop = _snapshotLoop!;
 
             _listener = null;
             _serverCancellation = null;
             _acceptLoop = null;
+            _tickLoop = null;
+            _snapshotLoop = null;
 
             serverCancellation.Cancel();
             listener.Dispose();
@@ -111,6 +128,8 @@ public sealed class PacmanTcpServer : IAsyncDisposable
             }
 
             await Task.WhenAll(activeConnections.Select(connection => connection.ProcessingTask));
+
+            await Task.WhenAll(tickLoop, snapshotLoop);
 
             serverCancellation.Dispose();
         }
@@ -211,6 +230,10 @@ public sealed class PacmanTcpServer : IAsyncDisposable
 
             connection.ClientName = hello.ClientName;
             connection.IsHandshakeComplete = true;
+            _coordinator.RegisterConnection(
+                connection.Id,
+                connection.Transport,
+                connection.Close);
 
             await connection.Transport.SendAsync(
                 new WelcomeMessage(ProtocolConstants.CurrentVersion, connection.Id),
@@ -233,10 +256,9 @@ public sealed class PacmanTcpServer : IAsyncDisposable
                 }
                 else
                 {
-                    await connection.Transport.SendAsync(
-                        new ErrorMessage(
-                            "unexpected_message",
-                            $"Message type '{message.Type}' is not valid in the connected state."),
+                    await _coordinator.HandleMessageAsync(
+                        connection.Id,
+                        message,
                         cancellationToken);
                 }
             }
@@ -268,8 +290,43 @@ public sealed class PacmanTcpServer : IAsyncDisposable
         }
         finally
         {
+            _coordinator.Disconnect(connection.Id);
             _connections.TryRemove(connection.Id, out _);
             connection.Dispose();
+        }
+    }
+
+    private async Task RunTickLoopAsync(CancellationToken cancellationToken)
+    {
+        using var timer = new PeriodicTimer(GameEngine.TickDuration);
+
+        try
+        {
+            while (await timer.WaitForNextTickAsync(cancellationToken))
+            {
+                _coordinator.TickAll();
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            _log?.Invoke("Игровой цикл остановлен.");
+        }
+    }
+
+    private async Task RunSnapshotLoopAsync(CancellationToken cancellationToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(100));
+
+        try
+        {
+            while (await timer.WaitForNextTickAsync(cancellationToken))
+            {
+                await _coordinator.PublishSnapshotsAsync(cancellationToken);
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            _log?.Invoke("Рассылка игровых снимков остановлена.");
         }
     }
 

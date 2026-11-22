@@ -1,36 +1,27 @@
 # Игровой протокол Pac-Man PvP Race
 
-## Версия
+## Версия и транспорт
 
-Текущая версия протокола — **1**. Клиент передаёт версию в первом сообщении `hello`. Сервер принимает только текущую версию; при несовпадении отправляет `error` с кодом `incompatible_protocol_version` и закрывает соединение.
+Текущая версия протокола — **1**. Сервер принимает только эту версию. Транспорт — TCP; реализация использует только `System.Net.Sockets.Socket`.
 
-## Транспорт и формат кадра
-
-- TCP поверх IPv4 или IPv6.
-- Сетевой код использует только `System.Net.Sockets.Socket`.
-- JSON кодируется в UTF-8 без завершающего нулевого байта.
-- Максимальный размер JSON — 65 536 байт (64 KiB).
-- Пустое тело и длина больше 65 536 считаются ошибкой протокола.
-
-Каждый кадр содержит четырёхбайтовый unsigned-префикс длины в сетевом порядке байтов (Big Endian), за которым следует ровно указанное количество байтов JSON. Префикс не входит в значение длины.
+Каждое сообщение имеет вид:
 
 ```text
-  0                   1                   2                   3
-  0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
- +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
- |               JSON payload length (uint32 BE)                |
- +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
- |                    UTF-8 JSON (1..65536 B)                  ...
- +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
++----------------------+-----------------------------+
+| uint32, Big Endian   | UTF-8 JSON                  |
+| длина JSON, 4 байта  | ровно указанное число байт  |
++----------------------+-----------------------------+
 ```
 
-TCP является потоком: один вызов `ReceiveAsync` может вернуть часть кадра или несколько кадров. Получатель отдельно дочитывает четыре байта префикса, проверяет длину до выделения буфера и затем дочитывает тело. Отправитель дописывает кадр до конца; параллельные отправки одного соединения сериализуются.
+Префикс не входит в длину. Допустимый размер JSON — от 1 до 65 536 байт (64 KiB). Длина проверяется до выделения буфера. TCP является потоком, поэтому получатель дочитывает префикс и тело независимо от границ вызовов `ReceiveAsync`; отправка одного кадра также продолжается до записи всех байтов.
 
-## Типы сообщений
+Во всех сообщениях обязательно строковое поле `type`. Имена полей чувствительны к регистру. Неизвестные типы и лишние поля отклоняются. GUID передаются JSON-строкой в стандартном формате.
 
-Во всех сообщениях обязательно строковое поле `type`. Имена полей чувствительны к регистру. Неизвестные типы и поля считаются ошибкой протокола.
+## Служебные сообщения
 
 ### `hello` — клиент → сервер
+
+Первое сообщение после установления TCP-соединения.
 
 ```json
 {"type":"hello","protocolVersion":1,"clientName":"player-one"}
@@ -42,53 +33,182 @@ TCP является потоком: один вызов `ReceiveAsync` може
 {"type":"welcome","protocolVersion":1,"connectionId":"f74dfaa3-b763-4d0c-9be8-42a270fe3154"}
 ```
 
-### `ping` — клиент → сервер
+`connectionId` предназначен для диагностики. Клиент не передаёт его в игровых командах.
+
+### `ping` / `pong`
 
 ```json
 {"type":"ping","requestId":"e15acd9a-bff5-4ada-af8d-e3bb60593d5e"}
 ```
 
-### `pong` — сервер → клиент
-
-Сервер возвращает тот же `requestId`, что был в `ping`.
-
 ```json
 {"type":"pong","requestId":"e15acd9a-bff5-4ada-af8d-e3bb60593d5e"}
 ```
 
+Сервер возвращает исходный `requestId`.
+
 ### `error` — сервер → клиент
 
 ```json
-{"type":"error","code":"unexpected_message","message":"Message type 'hello' is not valid in the connected state."}
+{"type":"error","code":"room_full","message":"The requested room already has two participants."}
 ```
 
-Коды текущего этапа:
+## Комнаты
 
-- `expected_hello` — первое сообщение не является `hello`; соединение закрывается;
-- `incompatible_protocol_version` — версия не поддерживается; соединение закрывается;
-- `invalid_client_name` — имя клиента пустое или длиннее 64 символов; соединение закрывается;
-- `invalid_message` — некорректный кадр, JSON, тип или набор полей; соединение закрывается;
-- `unexpected_message` — известное сообщение недопустимо в текущем состоянии; соединение остаётся открытым.
+### `create_room`, `room_created`, `room_state`
 
-Если соединение уже повреждено или клиент отключился, сервер может не суметь доставить `error` и просто закрывает сокет.
+```json
+{"type":"create_room"}
+```
 
-## Порядок соединения
+Операция атомарно создаёт комнату и присоединяет создателя как игрока 1. В ответ последовательно приходят:
+
+```json
+{"type":"room_created","roomId":"11111111-1111-1111-1111-111111111111"}
+```
+
+```json
+{"type":"room_joined","roomId":"11111111-1111-1111-1111-111111111111","playerId":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","playerSlot":1}
+```
+
+```json
+{"type":"room_state","room":{"roomId":"11111111-1111-1111-1111-111111111111","status":"waiting","snapshotNumber":0,"participantCount":1,"capacity":2,"result":null}}
+```
+
+### `list_rooms` / `room_list`
+
+```json
+{"type":"list_rooms"}
+```
+
+```json
+{"type":"room_list","rooms":[{"roomId":"11111111-1111-1111-1111-111111111111","status":"waiting","participantCount":1,"capacity":2}]}
+```
+
+Статус комнаты: `waiting`, `running` или `finished`.
+
+### `join_room` / `room_joined`
+
+```json
+{"type":"join_room","roomId":"11111111-1111-1111-1111-111111111111"}
+```
+
+```json
+{"type":"room_joined","roomId":"11111111-1111-1111-1111-111111111111","playerId":"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb","playerSlot":2}
+```
+
+`playerId` назначает сервер. После присоединения второго игрока комната переходит в `running`, и оба клиента начинают получать `game_state`.
+
+### `leave_room` / `room_left`
+
+```json
+{"type":"leave_room"}
+```
+
+```json
+{"type":"room_left","roomId":"11111111-1111-1111-1111-111111111111"}
+```
+
+Выход во время матча завершает его техническим поражением вышедшего игрока. При физическом отключении подтверждение `room_left` доставить невозможно, но оставшийся игрок получает `game_over`.
+
+## Игра
+
+### `player_input` — клиент → сервер
+
+```json
+{"type":"player_input","direction":"left"}
+```
+
+Допустимы только `none`, `up`, `down`, `left`, `right`. В сообщении нет `playerId`, координат, счёта или жизней: координатор определяет игрока по серверному состоянию TCP-соединения. Для каждого игрока хранится только последнее ещё не применённое направление.
+
+### `game_state` — сервер → клиент
+
+Полный снимок отправляется примерно 10 раз в секунду. Игровая симуляция выполняется отдельно с частотой 20 тиков/с.
+
+```json
+{
+  "type":"game_state",
+  "state":{
+    "roomId":"11111111-1111-1111-1111-111111111111",
+    "status":"running",
+    "snapshotNumber":24,
+    "width":21,
+    "height":21,
+    "walls":[{"x":0,"y":0},{"x":1,"y":0}],
+    "players":[
+      {"playerId":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","position":{"x":2,"y":1},"direction":"right","score":10,"lives":3,"isEliminated":false},
+      {"playerId":"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb","position":{"x":19,"y":19},"direction":"none","score":0,"lives":3,"isEliminated":false}
+    ],
+    "ghosts":[{"ghostId":1,"position":{"x":10,"y":9},"direction":"up"}],
+    "remainingPellets":[{"x":3,"y":1},{"x":4,"y":1}],
+    "remainingTimeMilliseconds":118800,
+    "result":null
+  }
+}
+```
+
+`walls` и `remainingPellets` содержат координаты клеток. `snapshotNumber` монотонен в пределах матча и соответствует номеру завершённого 50-миллисекундного тика. Один сформированный снимок комнаты отправляется обоим участникам, поэтому его номер и содержимое совпадают.
+
+### `game_over` — сервер → клиент
+
+`game_over` содержит ту же полную структуру `state`, но со статусом `finished` и результатом:
+
+```json
+{
+  "type":"game_over",
+  "state":{
+    "roomId":"11111111-1111-1111-1111-111111111111",
+    "status":"finished",
+    "snapshotNumber":25,
+    "width":21,
+    "height":21,
+    "walls":[{"x":0,"y":0}],
+    "players":[
+      {"playerId":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","position":{"x":2,"y":1},"direction":"right","score":10,"lives":3,"isEliminated":false},
+      {"playerId":"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb","position":{"x":19,"y":19},"direction":"none","score":0,"lives":3,"isEliminated":false}
+    ],
+    "ghosts":[{"ghostId":1,"position":{"x":10,"y":9},"direction":"up"}],
+    "remainingPellets":[{"x":3,"y":1}],
+    "remainingTimeMilliseconds":118750,
+    "result":{"winnerPlayerId":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","reason":"disconnect","disconnectedPlayerId":"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb","isDraw":false}
+  }
+}
+```
+
+`reason` — серверная причина завершения: `disconnect`, `timeexpired`, `allpelletscollected` или `allplayerseliminated`. `game_over` отправляется каждому оставшемуся участнику один раз, после чего завершённая комната удаляется.
+
+## Ошибки
+
+Коды текущей версии:
+
+- `expected_hello`, `incompatible_protocol_version`, `invalid_client_name`, `invalid_message` — ошибка handshake/framing/JSON, соединение закрывается;
+- `unexpected_message` — известное сообщение недопустимо от подключённого клиента;
+- `room_not_found`, `room_full`, `room_finished`, `room_limit_reached` — вход или создание невозможны;
+- `already_joined`, `already_in_room` — повторное присоединение;
+- `not_in_room` — выход без участия;
+- `invalid_direction`, `input_rejected` — неверная команда движения или ввод вне Running-матча.
+
+Ошибки игровых команд оставляют соединение открытым. Если поток уже повреждён либо сокет отключён, сервер может не доставить `error`.
+
+## Последовательность матча
 
 ```text
-Клиент                                      Сервер
-   |                                           |
-   |--------------- TCP connect -------------->|
-   |                                           |
-   |----- hello(version=1, clientName) -------->|
-   |<---- welcome(version=1, connectionId) -----|
-   |                                           |
-   |-------------- ping(requestId) ------------>|
-   |<------------- pong(requestId) -------------|
-   |                                           |
+Клиент 1                 Сервер                  Клиент 2
+   |-- TCP connect -------->|<-------- TCP connect --|
+   |-- hello -------------->|<-------------- hello --|
+   |<------------- welcome -|- welcome ------------->|
+   |-- create_room -------->|
+   |<-- room_created -------|
+   |<-- room_joined(slot 1)-|
+   |<-- room_state(waiting)-|
+   |                        |<--------- list_rooms ---|
+   |                        |---------- room_list --->|
+   |                        |<---------- join_room ---|
+   |                        |-- room_joined(slot 2) ->|
+   |<==== game_state =======|======= game_state ====>|
+   |-- player_input ------->|<------ player_input ---|
+   |<==== game_state =======|======= game_state ====>|
+   |<===== game_over =======|======== game_over ====>|
 ```
 
-До `welcome` сервер принимает только одно сообщение `hello`. После `welcome` на текущем этапе поддерживается только `ping`; комнаты, матчи, движение и игровые состояния ещё не входят в протокол.
-
-## Доверие и отключения
-
-Все клиентские данные считаются недоверенными. Сервер проверяет framing, JSON, версию и допустимость сообщений. Ошибка или отключение одного клиента не останавливает слушающий сокет и остальные соединения. При остановке сервера закрываются слушающий сокет и все активные клиентские сокеты.
+Ошибка или медленная отправка одному соединению не останавливает тики и другие комнаты. На отправку установлен ограниченный timeout; снимки не ставятся в неограниченную очередь.
