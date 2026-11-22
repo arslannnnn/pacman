@@ -50,6 +50,7 @@ public sealed class GameEngineLifecycleTests
         Assert.Equal(0, engine.State.RemainingPelletCount);
         Assert.False(engine.State.Result!.IsDraw);
         Assert.Equal(GameEngineTestHelper.PlayerOneId, engine.State.Result.WinnerPlayerId);
+        Assert.Equal(GameEndReason.AllPelletsCollected, engine.State.Result.Reason);
     }
 
     [Fact]
@@ -69,6 +70,7 @@ public sealed class GameEngineLifecycleTests
         Assert.Equal(TimeSpan.FromMilliseconds(100), engine.State.ElapsedTime);
         Assert.True(engine.State.Result!.IsDraw);
         Assert.Null(engine.State.Result.WinnerPlayerId);
+        Assert.Equal(GameEndReason.TimeExpired, engine.State.Result.Reason);
     }
 
     [Fact]

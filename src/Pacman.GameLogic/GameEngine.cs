@@ -64,7 +64,7 @@ public sealed class GameEngine
 
         if (State.RemainingPelletCount == 0)
         {
-            FinishMatch();
+            FinishMatch(GameEndReason.AllPelletsCollected);
         }
 
         return true;
@@ -130,8 +130,27 @@ public sealed class GameEngine
 
         if (State.Status == GameStatus.Running && State.ElapsedTime >= _options.MatchDuration)
         {
-            FinishMatch();
+            FinishMatch(GameEndReason.TimeExpired);
         }
+    }
+
+    public bool FinishByDisconnect(Guid disconnectedPlayerId)
+    {
+        if (State.Status != GameStatus.Running
+            || !State.Players.ContainsKey(disconnectedPlayerId))
+        {
+            return false;
+        }
+
+        Guid winnerPlayerId = _players
+            .Single(player => player.Id != disconnectedPlayerId)
+            .Id;
+
+        FinishMatch(
+            GameEndReason.Disconnect,
+            winnerPlayerId,
+            disconnectedPlayerId);
+        return true;
     }
 
     private static bool IsValidDirection(Direction direction)
@@ -274,7 +293,7 @@ public sealed class GameEngine
 
         if (_players.All(player => player.IsEliminated))
         {
-            FinishMatch();
+            FinishMatch(GameEndReason.AllPlayersEliminated);
         }
     }
 
@@ -331,11 +350,14 @@ public sealed class GameEngine
 
         if (State.RemainingPelletCount == 0)
         {
-            FinishMatch();
+            FinishMatch(GameEndReason.AllPelletsCollected);
         }
     }
 
-    private void FinishMatch()
+    private void FinishMatch(
+        GameEndReason reason,
+        Guid? forcedWinnerId = null,
+        Guid? disconnectedPlayerId = null)
     {
         if (State.Status == GameStatus.Finished)
         {
@@ -345,12 +367,12 @@ public sealed class GameEngine
         State.Status = GameStatus.Finished;
         PlayerState first = _players[0];
         PlayerState second = _players[1];
-        Guid? winnerId = first.Score == second.Score
+        Guid? winnerId = forcedWinnerId ?? (first.Score == second.Score
             ? null
             : first.Score > second.Score
                 ? first.Id
-                : second.Id;
+                : second.Id);
 
-        State.Result = new GameResult(winnerId);
+        State.Result = new GameResult(winnerId, reason, disconnectedPlayerId);
     }
 }
