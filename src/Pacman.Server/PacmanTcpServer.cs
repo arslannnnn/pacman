@@ -11,8 +11,11 @@ public sealed class PacmanTcpServer : IAsyncDisposable
     private const int ListenBacklog = 128;
     private const int MaxClientNameLength = 64;
 
+    public static TimeSpan DefaultHandshakeTimeout { get; } = TimeSpan.FromSeconds(5);
+
     private readonly IPAddress _address;
     private readonly int _port;
+    private readonly TimeSpan _handshakeTimeout;
     private readonly Action<string>? _log;
     private readonly GameSessionCoordinator _coordinator;
     private readonly ConcurrentDictionary<Guid, ClientConnection> _connections = new();
@@ -29,7 +32,8 @@ public sealed class PacmanTcpServer : IAsyncDisposable
         IPAddress address,
         int port,
         Action<string>? log = null,
-        MatchManager? matchManager = null)
+        MatchManager? matchManager = null,
+        TimeSpan? handshakeTimeout = null)
     {
         ArgumentNullException.ThrowIfNull(address);
 
@@ -38,8 +42,19 @@ public sealed class PacmanTcpServer : IAsyncDisposable
             throw new ArgumentOutOfRangeException(nameof(port), "Port must be in the range 0..65535.");
         }
 
+        TimeSpan configuredHandshakeTimeout = handshakeTimeout ?? DefaultHandshakeTimeout;
+
+        if (configuredHandshakeTimeout <= TimeSpan.Zero
+            || configuredHandshakeTimeout > TimeSpan.FromMilliseconds(uint.MaxValue - 1))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(handshakeTimeout),
+                "Handshake timeout must be a positive supported cancellation delay.");
+        }
+
         _address = address;
         _port = port;
+        _handshakeTimeout = configuredHandshakeTimeout;
         _log = log;
         _coordinator = new GameSessionCoordinator(matchManager, log: log);
     }
@@ -192,7 +207,27 @@ public sealed class PacmanTcpServer : IAsyncDisposable
     {
         try
         {
-            ProtocolMessage? firstMessage = await connection.Transport.ReceiveAsync(cancellationToken);
+            ProtocolMessage? firstMessage;
+
+            using (var handshakeCancellation =
+                CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+            {
+                handshakeCancellation.CancelAfter(_handshakeTimeout);
+
+                try
+                {
+                    firstMessage = await connection.Transport.ReceiveAsync(
+                        handshakeCancellation.Token);
+                }
+                catch (OperationCanceledException) when (
+                    handshakeCancellation.IsCancellationRequested
+                    && !cancellationToken.IsCancellationRequested)
+                {
+                    _log?.Invoke(
+                        $"Соединение {connection.Id} не завершило hello за {_handshakeTimeout}.");
+                    return;
+                }
+            }
 
             if (firstMessage is null)
             {
