@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Pacman.Client/Pacman.Client.csproj" />
+    <Project Path="src/Pacman.GameLogic/Pacman.GameLogic.csproj" />
+    <Project Path="src/Pacman.Server/Pacman.Server.csproj" />
+    <Project Path="src/Pacman.Shared/Pacman.Shared.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Pacman.Tests/Pacman.Tests.csproj" />
+  </Folder>
+</Solution>
