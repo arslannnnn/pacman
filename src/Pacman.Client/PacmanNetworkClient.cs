@@ -11,13 +11,17 @@ public sealed class PacmanNetworkClient : IAsyncDisposable
     private readonly CancellationTokenSource _lifetimeCancellation = new();
     private readonly TaskCompletionSource _connectFinished = new(
         TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly SemaphoreSlim _sendOperationLock = new(1, 1);
     private readonly object _sync = new();
 
     private Socket? _socket;
     private SocketMessageTransport? _transport;
+    private CancellationTokenSource? _connectionCancellation;
     private Task? _receiveLoop;
+    private Task? _heartbeatLoop;
     private NetworkConnectionState _state = NetworkConnectionState.Disconnected;
     private Guid? _connectionId;
+    private Guid? _pendingHeartbeatRequestId;
     private int _connectStarted;
     private int _disposeStarted;
 
@@ -133,35 +137,48 @@ public sealed class PacmanNetworkClient : IAsyncDisposable
             lock (_sync)
             {
                 _connectionId = welcome.ConnectionId;
+                _connectionCancellation = CancellationTokenSource.CreateLinkedTokenSource(
+                    _lifetimeCancellation.Token);
             }
 
             SetState(NetworkConnectionState.Connected);
+            CancellationToken connectionToken;
+
+            lock (_sync)
+            {
+                connectionToken = _connectionCancellation.Token;
+            }
+
             Task receiveLoop = ReceiveMessagesAsync(
                 transport,
-                _lifetimeCancellation.Token);
+                connectionToken);
+            Task heartbeatLoop = RunHeartbeatAsync(
+                transport,
+                connectionToken);
 
             lock (_sync)
             {
                 _receiveLoop = receiveLoop;
+                _heartbeatLoop = heartbeatLoop;
             }
         }
         catch (OperationCanceledException) when (
             cancellationToken.IsCancellationRequested
             || _lifetimeCancellation.IsCancellationRequested)
         {
-            CloseConnection();
+            CloseConnectionResources();
             SetState(NetworkConnectionState.Disconnected);
             throw;
         }
         catch (ObjectDisposedException) when (_lifetimeCancellation.IsCancellationRequested)
         {
-            CloseConnection();
+            CloseConnectionResources();
             SetState(NetworkConnectionState.Disconnected);
             throw new OperationCanceledException(_lifetimeCancellation.Token);
         }
         catch (SocketException) when (_lifetimeCancellation.IsCancellationRequested)
         {
-            CloseConnection();
+            CloseConnectionResources();
             SetState(NetworkConnectionState.Disconnected);
             throw new OperationCanceledException(_lifetimeCancellation.Token);
         }
@@ -172,7 +189,7 @@ public sealed class PacmanNetworkClient : IAsyncDisposable
                 or PacmanConnectionException
                 or TimeoutException)
         {
-            CloseConnection();
+            CloseConnectionResources();
             SetState(NetworkConnectionState.ConnectionError, GetSafeErrorMessage(exception));
             throw;
         }
@@ -203,7 +220,7 @@ public sealed class PacmanNetworkClient : IAsyncDisposable
         using var sendCancellation = CancellationTokenSource.CreateLinkedTokenSource(
             cancellationToken,
             _lifetimeCancellation.Token);
-        await transport.SendAsync(message, sendCancellation.Token);
+        await SendCoreAsync(transport, message, sendCancellation.Token);
     }
 
     public bool TryReadEvent(out PacmanNetworkEvent? networkEvent)
@@ -219,7 +236,7 @@ public sealed class PacmanNetworkClient : IAsyncDisposable
         }
 
         _lifetimeCancellation.Cancel();
-        CloseConnection();
+        StopConnection();
 
         if (Volatile.Read(ref _connectStarted) != 0)
         {
@@ -227,20 +244,24 @@ public sealed class PacmanNetworkClient : IAsyncDisposable
         }
 
         Task? receiveLoop;
+        Task? heartbeatLoop;
 
         lock (_sync)
         {
             receiveLoop = _receiveLoop;
+            heartbeatLoop = _heartbeatLoop;
         }
 
-        if (receiveLoop is not null)
-        {
-            await receiveLoop;
-        }
+        await Task.WhenAll(
+            receiveLoop ?? Task.CompletedTask,
+            heartbeatLoop ?? Task.CompletedTask);
 
-        CloseConnection();
+        await _sendOperationLock.WaitAsync(CancellationToken.None);
+        _sendOperationLock.Release();
+        DisposeConnectionResources();
         SetState(NetworkConnectionState.Disconnected);
         _events.Writer.TryComplete();
+        _sendOperationLock.Dispose();
         _lifetimeCancellation.Dispose();
     }
 
@@ -262,6 +283,11 @@ public sealed class PacmanNetworkClient : IAsyncDisposable
                     return;
                 }
 
+                if (message is PongMessage pong)
+                {
+                    AcknowledgeHeartbeat(pong.RequestId);
+                }
+
                 PublishEvent(new MessageReceivedEvent(message));
             }
         }
@@ -281,7 +307,92 @@ public sealed class PacmanNetworkClient : IAsyncDisposable
         }
         finally
         {
-            CloseConnection();
+            StopConnection();
+        }
+    }
+
+    private async Task RunHeartbeatAsync(
+        SocketMessageTransport transport,
+        CancellationToken cancellationToken)
+    {
+        using var timer = new PeriodicTimer(_options.HeartbeatInterval);
+
+        try
+        {
+            while (await timer.WaitForNextTickAsync(cancellationToken))
+            {
+                if (!TryBeginHeartbeat(out Guid requestId))
+                {
+                    continue;
+                }
+
+                await SendCoreAsync(
+                    transport,
+                    new PingMessage(requestId),
+                    cancellationToken);
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (ObjectDisposedException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception) when (
+            exception is SocketException
+                or IOException
+                or ObjectDisposedException)
+        {
+            SetState(NetworkConnectionState.ConnectionError, GetSafeErrorMessage(exception));
+        }
+        finally
+        {
+            StopConnection();
+        }
+    }
+
+    private async ValueTask SendCoreAsync(
+        SocketMessageTransport transport,
+        ProtocolMessage message,
+        CancellationToken cancellationToken)
+    {
+        await _sendOperationLock.WaitAsync(cancellationToken);
+
+        try
+        {
+            await transport.SendAsync(message, cancellationToken);
+        }
+        finally
+        {
+            _sendOperationLock.Release();
+        }
+    }
+
+    private bool TryBeginHeartbeat(out Guid requestId)
+    {
+        lock (_sync)
+        {
+            if (_pendingHeartbeatRequestId is not null
+                || _state != NetworkConnectionState.Connected)
+            {
+                requestId = Guid.Empty;
+                return false;
+            }
+
+            requestId = Guid.NewGuid();
+            _pendingHeartbeatRequestId = requestId;
+            return true;
+        }
+    }
+
+    private void AcknowledgeHeartbeat(Guid requestId)
+    {
+        lock (_sync)
+        {
+            if (_pendingHeartbeatRequestId == requestId)
+            {
+                _pendingHeartbeatRequestId = null;
+            }
         }
     }
 
@@ -345,22 +456,45 @@ public sealed class PacmanNetworkClient : IAsyncDisposable
         }
     }
 
-    private void CloseConnection()
+    private void StopConnection()
     {
         Socket? socket;
-        SocketMessageTransport? transport;
+        CancellationTokenSource? connectionCancellation;
 
         lock (_sync)
         {
             socket = _socket;
-            transport = _transport;
             _socket = null;
-            _transport = null;
+            connectionCancellation = _connectionCancellation;
         }
 
+        connectionCancellation?.Cancel();
         socket?.Close();
-        transport?.Dispose();
         socket?.Dispose();
+    }
+
+    private void CloseConnectionResources()
+    {
+        StopConnection();
+        DisposeConnectionResources();
+    }
+
+    private void DisposeConnectionResources()
+    {
+        SocketMessageTransport? transport;
+        CancellationTokenSource? connectionCancellation;
+
+        lock (_sync)
+        {
+            transport = _transport;
+            connectionCancellation = _connectionCancellation;
+            _transport = null;
+            _connectionCancellation = null;
+            _pendingHeartbeatRequestId = null;
+        }
+
+        transport?.Dispose();
+        connectionCancellation?.Dispose();
     }
 
     private void SetState(NetworkConnectionState state, string? detail = null)

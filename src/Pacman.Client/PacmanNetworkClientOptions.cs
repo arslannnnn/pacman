@@ -9,6 +9,8 @@ public sealed record PacmanNetworkClientOptions(
 
     public TimeSpan HandshakeTimeout { get; init; } = TimeSpan.FromSeconds(5);
 
+    public TimeSpan HeartbeatInterval { get; init; } = TimeSpan.FromSeconds(15);
+
     public int EventQueueCapacity { get; init; } = 256;
 
     internal void Validate()
@@ -32,6 +34,7 @@ public sealed record PacmanNetworkClientOptions(
 
         ValidateTimeout(ConnectTimeout, nameof(ConnectTimeout));
         ValidateTimeout(HandshakeTimeout, nameof(HandshakeTimeout));
+        ValidateTimeout(HeartbeatInterval, nameof(HeartbeatInterval));
 
         if (EventQueueCapacity < 1)
         {

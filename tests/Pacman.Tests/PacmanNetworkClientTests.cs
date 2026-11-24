@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 using Pacman.Client;
+using Pacman.Server;
 using Pacman.Shared;
 
 namespace Pacman.Tests;
@@ -262,9 +263,16 @@ public sealed class PacmanNetworkClientTests
         await using var server = new TestSocketServer(async (transport, cancellationToken) =>
         {
             await CompleteHandshakeAsync(transport, Guid.NewGuid(), cancellationToken);
-            ProtocolMessage? message = await transport.ReceiveAsync(cancellationToken);
+            try
+            {
+                ProtocolMessage? message = await transport.ReceiveAsync(cancellationToken);
 
-            if (message is null)
+                if (message is null)
+                {
+                    serverObservedClose.TrySetResult();
+                }
+            }
+            catch (SocketException)
             {
                 serverObservedClose.TrySetResult();
             }
@@ -341,10 +349,393 @@ public sealed class PacmanNetworkClientTests
         Assert.Empty(Assert.IsType<RoomListMessage>(third.Message).Rooms);
     }
 
+    [Fact]
+    public void DefaultHeartbeatIntervalIsFifteenSeconds()
+    {
+        var options = new PacmanNetworkClientOptions("127.0.0.1", 5000, "Player");
+
+        Assert.Equal(TimeSpan.FromSeconds(15), options.HeartbeatInterval);
+    }
+
+    [Fact]
+    public void NonPositiveHeartbeatIntervalIsRejected()
+    {
+        var options = new PacmanNetworkClientOptions("127.0.0.1", 5000, "Player")
+        {
+            HeartbeatInterval = TimeSpan.Zero,
+        };
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PacmanNetworkClient(options));
+    }
+
+    [Fact]
+    public async Task HeartbeatDoesNotStartBeforeWelcome()
+    {
+        using var timeout = CreateTimeout();
+        TimeSpan heartbeatInterval = TimeSpan.FromMilliseconds(30);
+        await using var server = new TestSocketServer(async (transport, cancellationToken) =>
+        {
+            Assert.IsType<HelloMessage>(await transport.ReceiveAsync(cancellationToken));
+            Task<ProtocolMessage?> nextMessage = transport.ReceiveAsync(cancellationToken).AsTask();
+            await WaitForDurationAsync(TimeSpan.FromMilliseconds(100), cancellationToken);
+            Assert.False(nextMessage.IsCompleted);
+            await transport.SendAsync(
+                new WelcomeMessage(ProtocolConstants.CurrentVersion, Guid.NewGuid()),
+                cancellationToken);
+            PingMessage ping = Assert.IsType<PingMessage>(await nextMessage);
+            await transport.SendAsync(new PongMessage(ping.RequestId), cancellationToken);
+            await transport.ReceiveAsync(cancellationToken);
+        });
+        await using var client = CreateClient(
+            server.EndPoint,
+            "BeforeWelcome",
+            heartbeatInterval: heartbeatInterval);
+
+        await client.ConnectAsync(timeout.Token);
+
+        Assert.Equal(NetworkConnectionState.Connected, client.State);
+    }
+
+    [Fact]
+    public async Task HeartbeatStartsAfterSuccessfulHandshake()
+    {
+        using var timeout = CreateTimeout();
+        var pingReceived = new TaskCompletionSource<PingMessage>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var server = new TestSocketServer(async (transport, cancellationToken) =>
+        {
+            await CompleteHandshakeAsync(transport, Guid.NewGuid(), cancellationToken);
+            PingMessage ping = Assert.IsType<PingMessage>(
+                await transport.ReceiveAsync(cancellationToken));
+            pingReceived.TrySetResult(ping);
+            await transport.SendAsync(new PongMessage(ping.RequestId), cancellationToken);
+            await transport.ReceiveAsync(cancellationToken);
+        });
+        await using var client = CreateClient(
+            server.EndPoint,
+            "HeartbeatPlayer",
+            heartbeatInterval: TimeSpan.FromMilliseconds(30));
+
+        await client.ConnectAsync(timeout.Token);
+        PingMessage heartbeat = await pingReceived.Task.WaitAsync(timeout.Token);
+
+        Assert.NotEqual(Guid.Empty, heartbeat.RequestId);
+    }
+
+    [Fact]
+    public async Task ConsecutiveHeartbeatsUseUniqueRequestIds()
+    {
+        using var timeout = CreateTimeout();
+        var heartbeatsReceived = new TaskCompletionSource<Guid[]>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var server = new TestSocketServer(async (transport, cancellationToken) =>
+        {
+            await CompleteHandshakeAsync(transport, Guid.NewGuid(), cancellationToken);
+            var requestIds = new Guid[2];
+
+            for (int index = 0; index < requestIds.Length; index++)
+            {
+                PingMessage ping = Assert.IsType<PingMessage>(
+                    await transport.ReceiveAsync(cancellationToken));
+                requestIds[index] = ping.RequestId;
+                await transport.SendAsync(new PongMessage(ping.RequestId), cancellationToken);
+            }
+
+            heartbeatsReceived.TrySetResult(requestIds);
+            await transport.ReceiveAsync(cancellationToken);
+        });
+        await using var client = CreateClient(
+            server.EndPoint,
+            "UniqueHeartbeat",
+            heartbeatInterval: TimeSpan.FromMilliseconds(30));
+
+        await client.ConnectAsync(timeout.Token);
+        Guid[] requestIds = await heartbeatsReceived.Task.WaitAsync(timeout.Token);
+
+        Assert.All(requestIds, requestId => Assert.NotEqual(Guid.Empty, requestId));
+        Assert.NotEqual(requestIds[0], requestIds[1]);
+    }
+
+    [Fact]
+    public async Task ConfiguredHeartbeatIntervalIsUsed()
+    {
+        using var timeout = CreateTimeout();
+        TimeSpan heartbeatInterval = TimeSpan.FromMilliseconds(150);
+        var intervalChecked = new TaskCompletionSource<PingMessage>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var server = new TestSocketServer(async (transport, cancellationToken) =>
+        {
+            await CompleteHandshakeAsync(transport, Guid.NewGuid(), cancellationToken);
+            Task<ProtocolMessage?> heartbeat = transport.ReceiveAsync(cancellationToken).AsTask();
+            await WaitForDurationAsync(TimeSpan.FromMilliseconds(60), cancellationToken);
+            Assert.False(heartbeat.IsCompleted);
+            PingMessage ping = Assert.IsType<PingMessage>(await heartbeat);
+            intervalChecked.TrySetResult(ping);
+            await transport.SendAsync(new PongMessage(ping.RequestId), cancellationToken);
+            await transport.ReceiveAsync(cancellationToken);
+        });
+        await using var client = CreateClient(
+            server.EndPoint,
+            "ConfiguredInterval",
+            heartbeatInterval: heartbeatInterval);
+
+        await client.ConnectAsync(timeout.Token);
+        PingMessage ping = await intervalChecked.Task.WaitAsync(timeout.Token);
+
+        Assert.NotEqual(Guid.Empty, ping.RequestId);
+    }
+
+    [Fact]
+    public async Task MatchingPongIsDeliveredAndAllowsNextHeartbeat()
+    {
+        using var timeout = CreateTimeout();
+        TimeSpan heartbeatInterval = TimeSpan.FromMilliseconds(30);
+        var firstPongSent = new TaskCompletionSource<Guid>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondPingReceived = new TaskCompletionSource<Guid>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var server = new TestSocketServer(async (transport, cancellationToken) =>
+        {
+            await CompleteHandshakeAsync(transport, Guid.NewGuid(), cancellationToken);
+            PingMessage first = Assert.IsType<PingMessage>(
+                await transport.ReceiveAsync(cancellationToken));
+            await transport.SendAsync(new PongMessage(first.RequestId), cancellationToken);
+            firstPongSent.TrySetResult(first.RequestId);
+            PingMessage second = Assert.IsType<PingMessage>(
+                await transport.ReceiveAsync(cancellationToken));
+            secondPingReceived.TrySetResult(second.RequestId);
+            await transport.SendAsync(new PongMessage(second.RequestId), cancellationToken);
+            await transport.ReceiveAsync(cancellationToken);
+        });
+        await using var client = CreateClient(
+            server.EndPoint,
+            "MatchingPong",
+            heartbeatInterval: heartbeatInterval);
+        await client.ConnectAsync(timeout.Token);
+        Guid firstRequestId = await firstPongSent.Task.WaitAsync(timeout.Token);
+
+        MessageReceivedEvent received = await WaitForEventAsync<MessageReceivedEvent>(
+            client,
+            item => item.Message is PongMessage pong && pong.RequestId == firstRequestId,
+            timeout.Token);
+        Guid secondRequestId = await secondPingReceived.Task.WaitAsync(timeout.Token);
+
+        Assert.Equal(firstRequestId, Assert.IsType<PongMessage>(received.Message).RequestId);
+        Assert.NotEqual(firstRequestId, secondRequestId);
+    }
+
+    [Fact]
+    public async Task UnknownPongDoesNotClearPendingHeartbeatOrDisconnectClient()
+    {
+        using var timeout = CreateTimeout();
+        TimeSpan heartbeatInterval = TimeSpan.FromMilliseconds(30);
+        var verificationCompleted = new TaskCompletionSource<Guid[]>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var server = new TestSocketServer(async (transport, cancellationToken) =>
+        {
+            await CompleteHandshakeAsync(transport, Guid.NewGuid(), cancellationToken);
+            PingMessage first = Assert.IsType<PingMessage>(
+                await transport.ReceiveAsync(cancellationToken));
+            Guid unknownRequestId = Guid.NewGuid();
+            await transport.SendAsync(new PongMessage(unknownRequestId), cancellationToken);
+            Task<ProtocolMessage?> nextHeartbeat = transport.ReceiveAsync(cancellationToken).AsTask();
+            await WaitForDurationAsync(TimeSpan.FromMilliseconds(100), cancellationToken);
+            Assert.False(nextHeartbeat.IsCompleted);
+            await transport.SendAsync(new PongMessage(first.RequestId), cancellationToken);
+            PingMessage second = Assert.IsType<PingMessage>(await nextHeartbeat);
+            verificationCompleted.TrySetResult(
+                [first.RequestId, unknownRequestId, second.RequestId]);
+            await transport.SendAsync(new PongMessage(second.RequestId), cancellationToken);
+            await transport.ReceiveAsync(cancellationToken);
+        });
+        await using var client = CreateClient(
+            server.EndPoint,
+            "UnknownPong",
+            heartbeatInterval: heartbeatInterval);
+
+        await client.ConnectAsync(timeout.Token);
+        Guid[] ids = await verificationCompleted.Task.WaitAsync(timeout.Token);
+
+        Assert.NotEqual(ids[0], ids[1]);
+        Assert.NotEqual(ids[0], ids[2]);
+        Assert.Equal(NetworkConnectionState.Connected, client.State);
+    }
+
+    [Fact]
+    public async Task HeartbeatStopsAndSocketClosesOnDispose()
+    {
+        using var timeout = CreateTimeout();
+        var firstHeartbeatReceived = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var closeObserved = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var server = new TestSocketServer(async (transport, cancellationToken) =>
+        {
+            await CompleteHandshakeAsync(transport, Guid.NewGuid(), cancellationToken);
+            PingMessage ping = Assert.IsType<PingMessage>(
+                await transport.ReceiveAsync(cancellationToken));
+            firstHeartbeatReceived.TrySetResult();
+            await transport.SendAsync(new PongMessage(ping.RequestId), cancellationToken);
+
+            try
+            {
+                if (await transport.ReceiveAsync(cancellationToken) is null)
+                {
+                    closeObserved.TrySetResult();
+                }
+            }
+            catch (SocketException)
+            {
+                closeObserved.TrySetResult();
+            }
+        });
+        var client = CreateClient(
+            server.EndPoint,
+            "DisposeHeartbeat",
+            heartbeatInterval: TimeSpan.FromMilliseconds(30));
+        await client.ConnectAsync(timeout.Token);
+        await firstHeartbeatReceived.Task.WaitAsync(timeout.Token);
+
+        await client.DisposeAsync();
+
+        await closeObserved.Task.WaitAsync(timeout.Token);
+        Assert.Equal(NetworkConnectionState.Disconnected, client.State);
+    }
+
+    [Fact]
+    public async Task ServerCloseStopsHeartbeatWithoutLaterSocketWrites()
+    {
+        using var timeout = CreateTimeout();
+        TimeSpan heartbeatInterval = TimeSpan.FromMilliseconds(50);
+        var allowClose = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var server = new TestSocketServer(async (transport, cancellationToken) =>
+        {
+            await CompleteHandshakeAsync(transport, Guid.NewGuid(), cancellationToken);
+            await allowClose.Task.WaitAsync(cancellationToken);
+        });
+        await using var client = CreateClient(
+            server.EndPoint,
+            "ServerClose",
+            heartbeatInterval: heartbeatInterval);
+        await client.ConnectAsync(timeout.Token);
+
+        allowClose.TrySetResult();
+        await WaitForStateAsync(client, NetworkConnectionState.Disconnected, timeout.Token);
+        await WaitForDurationAsync(TimeSpan.FromMilliseconds(150), timeout.Token);
+
+        Assert.Equal(NetworkConnectionState.Disconnected, client.State);
+    }
+
+    [Fact]
+    public async Task MissingPongDoesNotCreateParallelHeartbeatCycles()
+    {
+        using var timeout = CreateTimeout();
+        TimeSpan heartbeatInterval = TimeSpan.FromMilliseconds(30);
+        var cycleChecked = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var server = new TestSocketServer(async (transport, cancellationToken) =>
+        {
+            await CompleteHandshakeAsync(transport, Guid.NewGuid(), cancellationToken);
+            Assert.IsType<PingMessage>(await transport.ReceiveAsync(cancellationToken));
+            Task<ProtocolMessage?> secondPing = transport.ReceiveAsync(cancellationToken).AsTask();
+            await WaitForDurationAsync(TimeSpan.FromMilliseconds(120), cancellationToken);
+            Assert.False(secondPing.IsCompleted);
+            cycleChecked.TrySetResult();
+            await secondPing;
+        });
+        await using var client = CreateClient(
+            server.EndPoint,
+            "SingleHeartbeatCycle",
+            heartbeatInterval: heartbeatInterval);
+
+        await client.ConnectAsync(timeout.Token);
+        await cycleChecked.Task.WaitAsync(timeout.Token);
+
+        Assert.Equal(NetworkConnectionState.Connected, client.State);
+    }
+
+    [Fact]
+    public async Task AbruptSocketFailureStopsHeartbeatConnection()
+    {
+        using var timeout = CreateTimeout();
+        var allowReset = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var server = new TestSocketServer(
+            async (transport, cancellationToken) =>
+            {
+                await CompleteHandshakeAsync(transport, Guid.NewGuid(), cancellationToken);
+                await allowReset.Task.WaitAsync(cancellationToken);
+            },
+            resetOnHandlerCompletion: true);
+        await using var client = CreateClient(
+            server.EndPoint,
+            "ResetHeartbeat",
+            heartbeatInterval: TimeSpan.FromMilliseconds(30));
+        await client.ConnectAsync(timeout.Token);
+
+        allowReset.TrySetResult();
+        await WaitForStateAsync(client, NetworkConnectionState.ConnectionError, timeout.Token);
+
+        Assert.Equal(NetworkConnectionState.ConnectionError, client.State);
+    }
+
+    [Fact]
+    public async Task RegularHeartbeatPreventsRealServerIdleTimeout()
+    {
+        using var timeout = CreateTimeout();
+        TimeSpan idleTimeout = TimeSpan.FromMilliseconds(200);
+        await using var server = new PacmanTcpServer(
+            IPAddress.Loopback,
+            0,
+            idleTimeout: idleTimeout);
+        await server.StartAsync(timeout.Token);
+        await using var client = CreateClient(
+            server.LocalEndPoint!,
+            "RealServerHeartbeat",
+            heartbeatInterval: TimeSpan.FromMilliseconds(40));
+        await client.ConnectAsync(timeout.Token);
+
+        await WaitForDurationAsync(TimeSpan.FromMilliseconds(700), timeout.Token);
+
+        Assert.Equal(NetworkConnectionState.Connected, client.State);
+        Assert.Equal(1, server.ActiveConnectionCount);
+    }
+
+    [Fact]
+    public async Task SeveralClientsMaintainConnectionsWithHeartbeats()
+    {
+        using var timeout = CreateTimeout();
+        TimeSpan idleTimeout = TimeSpan.FromMilliseconds(200);
+        await using var server = new PacmanTcpServer(
+            IPAddress.Loopback,
+            0,
+            idleTimeout: idleTimeout);
+        await server.StartAsync(timeout.Token);
+        await using var first = CreateClient(
+            server.LocalEndPoint!,
+            "HeartbeatOne",
+            heartbeatInterval: TimeSpan.FromMilliseconds(40));
+        await using var second = CreateClient(
+            server.LocalEndPoint!,
+            "HeartbeatTwo",
+            heartbeatInterval: TimeSpan.FromMilliseconds(40));
+
+        await Task.WhenAll(
+            first.ConnectAsync(timeout.Token),
+            second.ConnectAsync(timeout.Token));
+        await WaitForDurationAsync(TimeSpan.FromMilliseconds(700), timeout.Token);
+
+        Assert.Equal(NetworkConnectionState.Connected, first.State);
+        Assert.Equal(NetworkConnectionState.Connected, second.State);
+        Assert.Equal(2, server.ActiveConnectionCount);
+    }
+
     private static PacmanNetworkClient CreateClient(
         IPEndPoint endPoint,
         string name,
-        TimeSpan? handshakeTimeout = null)
+        TimeSpan? handshakeTimeout = null,
+        TimeSpan? heartbeatInterval = null)
     {
         return new PacmanNetworkClient(new PacmanNetworkClientOptions(
             endPoint.Address.ToString(),
@@ -353,6 +744,7 @@ public sealed class PacmanNetworkClientTests
         {
             ConnectTimeout = TimeSpan.FromSeconds(1),
             HandshakeTimeout = handshakeTimeout ?? TimeSpan.FromSeconds(1),
+            HeartbeatInterval = heartbeatInterval ?? TimeSpan.FromSeconds(15),
             EventQueueCapacity = 32,
         });
     }
@@ -401,6 +793,27 @@ public sealed class PacmanNetworkClientTests
         }
     }
 
+    private static async Task WaitForStateAsync(
+        PacmanNetworkClient client,
+        NetworkConnectionState expectedState,
+        CancellationToken cancellationToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(5));
+
+        while (client.State != expectedState)
+        {
+            await timer.WaitForNextTickAsync(cancellationToken);
+        }
+    }
+
+    private static async Task WaitForDurationAsync(
+        TimeSpan duration,
+        CancellationToken cancellationToken)
+    {
+        using var timer = new PeriodicTimer(duration);
+        await timer.WaitForNextTickAsync(cancellationToken);
+    }
+
     private static CancellationTokenSource CreateTimeout()
     {
         return new CancellationTokenSource(TimeSpan.FromSeconds(5));
@@ -411,10 +824,13 @@ public sealed class PacmanNetworkClientTests
         private readonly Socket _listener;
         private readonly CancellationTokenSource _cancellation = new();
         private readonly Task _serverTask;
+        private readonly bool _resetOnHandlerCompletion;
 
         public TestSocketServer(
-            Func<SocketMessageTransport, CancellationToken, Task> connectionHandler)
+            Func<SocketMessageTransport, CancellationToken, Task> connectionHandler,
+            bool resetOnHandlerCompletion = false)
         {
+            _resetOnHandlerCompletion = resetOnHandlerCompletion;
             _listener = new Socket(
                 AddressFamily.InterNetwork,
                 SocketType.Stream,
@@ -442,6 +858,9 @@ public sealed class PacmanNetworkClientTests
             catch (ObjectDisposedException) when (_cancellation.IsCancellationRequested)
             {
             }
+            catch (SocketException) when (_cancellation.IsCancellationRequested)
+            {
+            }
             finally
             {
                 _cancellation.Dispose();
@@ -455,6 +874,11 @@ public sealed class PacmanNetworkClientTests
             using Socket socket = await _listener.AcceptAsync(cancellationToken);
             using var transport = new SocketMessageTransport(socket);
             await connectionHandler(transport, cancellationToken);
+
+            if (_resetOnHandlerCompletion)
+            {
+                socket.LingerState = new LingerOption(enable: true, seconds: 0);
+            }
         }
     }
 }
