@@ -37,7 +37,8 @@ public sealed class PacmanTcpServer : IAsyncDisposable
         Action<string>? log = null,
         MatchManager? matchManager = null,
         TimeSpan? handshakeTimeout = null,
-        TimeSpan? idleTimeout = null)
+        TimeSpan? idleTimeout = null,
+        IMatchResultRepository? resultRepository = null)
     {
         ArgumentNullException.ThrowIfNull(address);
 
@@ -57,7 +58,10 @@ public sealed class PacmanTcpServer : IAsyncDisposable
         _handshakeTimeout = configuredHandshakeTimeout;
         _idleTimeout = configuredIdleTimeout;
         _log = log;
-        _coordinator = new GameSessionCoordinator(matchManager, log: log);
+        _coordinator = new GameSessionCoordinator(
+            matchManager,
+            log: log,
+            resultRepository: resultRepository);
     }
 
     public IPEndPoint? LocalEndPoint => _localEndPoint;
@@ -271,7 +275,8 @@ public sealed class PacmanTcpServer : IAsyncDisposable
             _coordinator.RegisterConnection(
                 connection.Id,
                 connection.Transport,
-                connection.Close);
+                connection.Close,
+                hello.ClientName);
 
             await connection.Transport.SendAsync(
                 new WelcomeMessage(ProtocolConstants.CurrentVersion, connection.Id),
@@ -348,7 +353,7 @@ public sealed class PacmanTcpServer : IAsyncDisposable
         }
         finally
         {
-            _coordinator.Disconnect(connection.Id);
+            await _coordinator.DisconnectAsync(connection.Id);
             _connections.TryRemove(connection.Id, out _);
             connection.Dispose();
         }

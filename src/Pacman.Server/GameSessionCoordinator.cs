@@ -10,17 +10,23 @@ public sealed class GameSessionCoordinator
     private static readonly TimeSpan DefaultSendTimeout = TimeSpan.FromMilliseconds(500);
 
     private readonly ConcurrentDictionary<Guid, ClientSession> _connections = new();
+    private readonly ConcurrentDictionary<Guid, ConcurrentDictionary<Guid, string>>
+        _roomPlayerNames = new();
+    private readonly ConcurrentDictionary<Guid, Lazy<Task<bool>>> _resultPersistenceTasks = new();
     private readonly TimeSpan _sendTimeout;
     private readonly Action<string>? _log;
+    private readonly IMatchResultRepository? _resultRepository;
 
     public GameSessionCoordinator(
         MatchManager? matchManager = null,
         TimeSpan? sendTimeout = null,
-        Action<string>? log = null)
+        Action<string>? log = null,
+        IMatchResultRepository? resultRepository = null)
     {
         MatchManager = matchManager ?? new MatchManager();
         _sendTimeout = sendTimeout ?? DefaultSendTimeout;
         _log = log;
+        _resultRepository = resultRepository;
     }
 
     public MatchManager MatchManager { get; }
@@ -28,13 +34,16 @@ public sealed class GameSessionCoordinator
     public Guid RegisterConnection(
         Guid connectionId,
         SocketMessageTransport transport,
-        Action closeConnection)
+        Action closeConnection,
+        string playerName)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(playerName);
         var session = new ClientSession(
             connectionId,
             Guid.NewGuid(),
             transport,
-            closeConnection);
+            closeConnection,
+            playerName);
 
         if (!_connections.TryAdd(connectionId, session))
         {
@@ -44,7 +53,7 @@ public sealed class GameSessionCoordinator
         return session.ParticipantId;
     }
 
-    public void Disconnect(Guid connectionId)
+    public async Task DisconnectAsync(Guid connectionId)
     {
         if (!_connections.TryRemove(connectionId, out ClientSession? session))
         {
@@ -58,19 +67,22 @@ public sealed class GameSessionCoordinator
             MatchManager.LeaveRoom(session.ParticipantId);
             MatchRoomSnapshot? snapshot = MatchManager.GetRoomSnapshot(roomId.Value);
 
-            if (snapshot is not null
-                && snapshot.Status == MatchRoomStatus.Waiting
-                && snapshot.Participants.Count == 0)
+            if (snapshot?.Status == MatchRoomStatus.Waiting)
             {
-                MatchManager.TryRemoveEmptyRoom(roomId.Value);
+                RemoveRoomPlayerName(roomId.Value, session.ParticipantId);
+
+                if (snapshot.Participants.Count == 0)
+                {
+                    MatchManager.TryRemoveEmptyRoom(roomId.Value);
+                    RemoveRoomTracking(roomId.Value);
+                }
             }
             else if (snapshot?.Status == MatchRoomStatus.Finished
                 && !_connections.Values.Any(
                     connection => connection.GetRoomId() == roomId.Value))
             {
-                // If every participant disconnected before the publication loop could
-                // deliver game_over, no recipient remains and the result can be released.
-                MatchManager.TryRemoveFinishedRoom(roomId.Value);
+                await EnsureResultPersistenceAttemptedAsync(snapshot);
+                RemoveFinishedRoom(roomId.Value, []);
             }
         }
 
@@ -184,13 +196,16 @@ public sealed class GameSessionCoordinator
                 .Where(session => session.GetRoomId() == roomId)
                 .ToArray();
 
-            if (remainingSessions.All(session => session.HasGameOverBeenSent(roomId))
-                && MatchManager.TryRemoveFinishedRoom(roomId))
+            if (remainingSessions.All(session => session.HasGameOverBeenSent(roomId)))
             {
-                foreach (ClientSession session in remainingSessions)
+                MatchRoomSnapshot? snapshot = MatchManager.GetRoomSnapshot(roomId);
+
+                if (snapshot is not null)
                 {
-                    session.ClearRoom(roomId);
+                    await EnsureResultPersistenceAttemptedAsync(snapshot);
                 }
+
+                RemoveFinishedRoom(roomId, remainingSessions);
             }
         }
     }
@@ -213,6 +228,7 @@ public sealed class GameSessionCoordinator
         MatchRoomSnapshot snapshot = MatchManager.GetRoomSnapshot(roomId)!;
         ParticipantSnapshot participant = snapshot.Participants.Single(
             item => item.ParticipantId == session.ParticipantId);
+        AddRoomPlayerName(roomId, participant.PlayerId, session.PlayerName);
 
         await SendWithTimeoutAsync(session, new RoomCreatedMessage(roomId), cancellationToken);
         await SendWithTimeoutAsync(
@@ -246,10 +262,15 @@ public sealed class GameSessionCoordinator
         Guid roomId,
         CancellationToken cancellationToken)
     {
+        // Register the verified hello name before JoinRoom can start the engine.
+        // This closes the small race where a very short match could finish before
+        // the second participant's name was available for persistence.
+        AddRoomPlayerName(roomId, session.ParticipantId, session.PlayerName);
         RoomJoinResult result = MatchManager.JoinRoom(roomId, session.ParticipantId);
 
         if (result != RoomJoinResult.Joined)
         {
+            RemoveRoomPlayerName(roomId, session.ParticipantId);
             await SendJoinErrorAsync(session, result, cancellationToken);
             return;
         }
@@ -258,6 +279,7 @@ public sealed class GameSessionCoordinator
         MatchRoomSnapshot snapshot = MatchManager.GetRoomSnapshot(roomId)!;
         ParticipantSnapshot participant = snapshot.Participants.Single(
             item => item.ParticipantId == session.ParticipantId);
+        AddRoomPlayerName(roomId, participant.PlayerId, session.PlayerName);
 
         await SendWithTimeoutAsync(
             session,
@@ -286,11 +308,19 @@ public sealed class GameSessionCoordinator
         await SendWithTimeoutAsync(session, new RoomLeftMessage(roomId.Value), cancellationToken);
         MatchRoomSnapshot? snapshot = MatchManager.GetRoomSnapshot(roomId.Value);
 
-        if (snapshot is not null
-            && snapshot.Status == MatchRoomStatus.Waiting
-            && snapshot.Participants.Count == 0)
+        if (snapshot?.Status == MatchRoomStatus.Waiting)
         {
-            MatchManager.TryRemoveEmptyRoom(roomId.Value);
+            RemoveRoomPlayerName(roomId.Value, session.ParticipantId);
+
+            if (snapshot.Participants.Count == 0)
+            {
+                MatchManager.TryRemoveEmptyRoom(roomId.Value);
+                RemoveRoomTracking(roomId.Value);
+            }
+        }
+        else if (snapshot?.Status == MatchRoomStatus.Finished)
+        {
+            await EnsureResultPersistenceAttemptedAsync(snapshot);
         }
     }
 
@@ -389,10 +419,125 @@ public sealed class GameSessionCoordinator
         if (!cancellationToken.IsCancellationRequested)
         {
             session.CloseConnection();
-            Disconnect(session.ConnectionId);
+            await DisconnectAsync(session.ConnectionId);
         }
 
         return false;
+    }
+
+    private void AddRoomPlayerName(Guid roomId, Guid playerId, string playerName)
+    {
+        ConcurrentDictionary<Guid, string> names = _roomPlayerNames.GetOrAdd(
+            roomId,
+            static _ => new ConcurrentDictionary<Guid, string>());
+        names[playerId] = playerName;
+    }
+
+    private void RemoveRoomPlayerName(Guid roomId, Guid playerId)
+    {
+        if (_roomPlayerNames.TryGetValue(roomId, out ConcurrentDictionary<Guid, string>? names))
+        {
+            names.TryRemove(playerId, out _);
+
+            if (names.IsEmpty)
+            {
+                _roomPlayerNames.TryRemove(roomId, out _);
+            }
+        }
+    }
+
+    private async Task<bool> EnsureResultPersistenceAttemptedAsync(
+        MatchRoomSnapshot snapshot)
+    {
+        if (_resultRepository is null)
+        {
+            return true;
+        }
+
+        Lazy<Task<bool>> persistence = _resultPersistenceTasks.GetOrAdd(
+            snapshot.RoomId,
+            _ => new Lazy<Task<bool>>(
+                () => PersistResultCoreAsync(snapshot),
+                LazyThreadSafetyMode.ExecutionAndPublication));
+        return await persistence.Value;
+    }
+
+    private async Task<bool> PersistResultCoreAsync(MatchRoomSnapshot snapshot)
+    {
+        try
+        {
+            if (snapshot.Status != MatchRoomStatus.Finished)
+            {
+                throw new InvalidOperationException(
+                    $"Room {snapshot.RoomId} does not contain a completed match result.");
+            }
+
+            GameStateSnapshot gameState = snapshot.GameState
+                ?? throw new InvalidOperationException(
+                    $"Room {snapshot.RoomId} does not contain game state.");
+            MatchResultSnapshot matchResult = gameState.Result
+                ?? throw new InvalidOperationException(
+                    $"Room {snapshot.RoomId} does not contain a completed match result.");
+            IMatchResultRepository repository = _resultRepository
+                ?? throw new InvalidOperationException("Match result repository is unavailable.");
+
+            if (!_roomPlayerNames.TryGetValue(
+                    snapshot.RoomId,
+                    out ConcurrentDictionary<Guid, string>? playerNames))
+            {
+                throw new InvalidOperationException(
+                    $"Player names for room {snapshot.RoomId} are unavailable.");
+            }
+
+            CompletedMatchPlayer[] players = gameState.Players
+                .Select(player => new CompletedMatchPlayer(
+                    player.PlayerId,
+                    playerNames.TryGetValue(player.PlayerId, out string? playerName)
+                        ? playerName
+                        : throw new InvalidOperationException(
+                            $"Player name for {player.PlayerId} is unavailable."),
+                    player.Score))
+                .ToArray();
+            var result = new CompletedMatchResult(
+                snapshot.RoomId,
+                players,
+                matchResult.WinnerPlayerId,
+                matchResult.Reason,
+                DateTimeOffset.UtcNow);
+
+            await repository.SaveAsync(result, CancellationToken.None);
+            return true;
+        }
+        catch (Exception exception)
+        {
+            _log?.Invoke(
+                $"Не удалось сохранить результат комнаты {snapshot.RoomId}: "
+                + $"{exception.GetType().Name}: {exception.Message}");
+            return false;
+        }
+    }
+
+    private void RemoveFinishedRoom(
+        Guid roomId,
+        IReadOnlyCollection<ClientSession> remainingSessions)
+    {
+        if (!MatchManager.TryRemoveFinishedRoom(roomId))
+        {
+            return;
+        }
+
+        foreach (ClientSession session in remainingSessions)
+        {
+            session.ClearRoom(roomId);
+        }
+
+        RemoveRoomTracking(roomId);
+    }
+
+    private void RemoveRoomTracking(Guid roomId)
+    {
+        _roomPlayerNames.TryRemove(roomId, out _);
+        _resultPersistenceTasks.TryRemove(roomId, out _);
     }
 
     private static RoomStateDto CreateRoomStateDto(MatchRoomSnapshot snapshot)
@@ -496,17 +641,21 @@ public sealed class GameSessionCoordinator
             Guid connectionId,
             Guid participantId,
             SocketMessageTransport transport,
-            Action closeConnection)
+            Action closeConnection,
+            string playerName)
         {
             ConnectionId = connectionId;
             ParticipantId = participantId;
             Transport = transport;
             CloseConnection = closeConnection;
+            PlayerName = playerName;
         }
 
         public Guid ConnectionId { get; }
 
         public Guid ParticipantId { get; }
+
+        public string PlayerName { get; }
 
         public SocketMessageTransport Transport { get; }
 

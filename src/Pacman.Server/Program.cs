@@ -6,7 +6,12 @@ try
     var scoreDatabase = new ScoreDatabase(options.DatabasePath);
     await scoreDatabase.InitializeAsync();
     Console.WriteLine($"SQLite-база Top-Scores готова: {scoreDatabase.DatabasePath}");
-    await using var server = new PacmanTcpServer(options.Address, options.Port, Console.WriteLine);
+    using var resultRepository = new MatchResultRepository(scoreDatabase);
+    await using var server = new PacmanTcpServer(
+        options.Address,
+        options.Port,
+        Console.WriteLine,
+        resultRepository: resultRepository);
     using var shutdown = new CancellationTokenSource();
 
     ConsoleCancelEventHandler cancelHandler = (_, eventArgs) =>

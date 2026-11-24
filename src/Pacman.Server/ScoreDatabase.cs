@@ -44,6 +44,8 @@ public sealed class ScoreDatabase
 
     public string DatabasePath { get; }
 
+    internal SqliteConnection CreateConnection() => new(_connectionString);
+
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -57,7 +59,7 @@ public sealed class ScoreDatabase
                 Directory.CreateDirectory(directoryPath);
             }
 
-            await using var connection = new SqliteConnection(_connectionString);
+            await using SqliteConnection connection = CreateConnection();
             await connection.OpenAsync(cancellationToken);
             await using SqliteCommand command = connection.CreateCommand();
             command.CommandText = SchemaSql;
