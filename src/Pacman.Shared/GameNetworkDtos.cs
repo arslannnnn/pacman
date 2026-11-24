@@ -47,3 +47,10 @@ public sealed record GameStateDto(
     GridPointDto[] RemainingPellets,
     int RemainingTimeMilliseconds,
     GameResultDto? Result);
+
+public sealed record LeaderboardEntryDto(
+    int Rank,
+    string PlayerName,
+    int Score,
+    string Result,
+    DateTimeOffset FinishedAtUtc);

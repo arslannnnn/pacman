@@ -17,4 +17,6 @@ public static class ProtocolErrorCodes
     public const string NotInRoom = "not_in_room";
     public const string InvalidDirection = "invalid_direction";
     public const string InputRejected = "input_rejected";
+    public const string InvalidLimit = "invalid_limit";
+    public const string LeaderboardUnavailable = "leaderboard_unavailable";
 }

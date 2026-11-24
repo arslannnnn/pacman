@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Pacman.Shared;
 
 public sealed record CreateRoomMessage : ProtocolMessage
@@ -58,4 +60,16 @@ public sealed record GameStateMessage(GameStateDto State) : ProtocolMessage
 public sealed record GameOverMessage(GameStateDto State) : ProtocolMessage
 {
     public override string Type => MessageTypes.GameOver;
+}
+
+public sealed record GetLeaderboardMessage(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Limit = null)
+    : ProtocolMessage
+{
+    public override string Type => MessageTypes.GetLeaderboard;
+}
+
+public sealed record LeaderboardMessage(LeaderboardEntryDto[] Entries) : ProtocolMessage
+{
+    public override string Type => MessageTypes.Leaderboard;
 }

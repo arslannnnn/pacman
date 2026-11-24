@@ -7,11 +7,13 @@ try
     await scoreDatabase.InitializeAsync();
     Console.WriteLine($"SQLite-база Top-Scores готова: {scoreDatabase.DatabasePath}");
     using var resultRepository = new MatchResultRepository(scoreDatabase);
+    var leaderboardRepository = new LeaderboardRepository(scoreDatabase);
     await using var server = new PacmanTcpServer(
         options.Address,
         options.Port,
         Console.WriteLine,
-        resultRepository: resultRepository);
+        resultRepository: resultRepository,
+        leaderboardRepository: leaderboardRepository);
     using var shutdown = new CancellationTokenSource();
 
     ConsoleCancelEventHandler cancelHandler = (_, eventArgs) =>

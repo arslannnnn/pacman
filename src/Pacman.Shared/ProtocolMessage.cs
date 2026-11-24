@@ -27,6 +27,8 @@ public static class MessageTypes
     public const string PlayerInput = "player_input";
     public const string GameState = "game_state";
     public const string GameOver = "game_over";
+    public const string GetLeaderboard = "get_leaderboard";
+    public const string Leaderboard = "leaderboard";
 }
 
 public sealed record HelloMessage(int ProtocolVersion, string ClientName) : ProtocolMessage

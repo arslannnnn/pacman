@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Net.Sockets;
+using Microsoft.Data.Sqlite;
 using Pacman.GameLogic;
 using Pacman.Shared;
 
@@ -16,17 +17,20 @@ public sealed class GameSessionCoordinator
     private readonly TimeSpan _sendTimeout;
     private readonly Action<string>? _log;
     private readonly IMatchResultRepository? _resultRepository;
+    private readonly LeaderboardRepository? _leaderboardRepository;
 
     public GameSessionCoordinator(
         MatchManager? matchManager = null,
         TimeSpan? sendTimeout = null,
         Action<string>? log = null,
-        IMatchResultRepository? resultRepository = null)
+        IMatchResultRepository? resultRepository = null,
+        LeaderboardRepository? leaderboardRepository = null)
     {
         MatchManager = matchManager ?? new MatchManager();
         _sendTimeout = sendTimeout ?? DefaultSendTimeout;
         _log = log;
         _resultRepository = resultRepository;
+        _leaderboardRepository = leaderboardRepository;
     }
 
     public MatchManager MatchManager { get; }
@@ -115,6 +119,9 @@ public sealed class GameSessionCoordinator
                 break;
             case PlayerInputMessage input:
                 await HandlePlayerInputAsync(session, input.Direction, cancellationToken);
+                break;
+            case GetLeaderboardMessage getLeaderboard:
+                await HandleGetLeaderboardAsync(session, getLeaderboard, cancellationToken);
                 break;
             default:
                 await SendErrorAsync(
@@ -352,6 +359,71 @@ public sealed class GameSessionCoordinator
                 "Player input is only accepted while participating in a running match.",
                 cancellationToken);
         }
+    }
+
+    private async Task HandleGetLeaderboardAsync(
+        ClientSession session,
+        GetLeaderboardMessage request,
+        CancellationToken cancellationToken)
+    {
+        int limit = request.Limit ?? LeaderboardRepository.DefaultLimit;
+
+        if (limit is < 1 or > LeaderboardRepository.MaximumLimit)
+        {
+            await SendErrorAsync(
+                session,
+                ProtocolErrorCodes.InvalidLimit,
+                $"Leaderboard limit must be between 1 and {LeaderboardRepository.MaximumLimit}.",
+                cancellationToken);
+            return;
+        }
+
+        if (_leaderboardRepository is null)
+        {
+            await SendLeaderboardUnavailableAsync(session, cancellationToken);
+            return;
+        }
+
+        try
+        {
+            IReadOnlyList<LeaderboardEntry> entries =
+                await _leaderboardRepository.GetTopAsync(limit, cancellationToken);
+            var message = new LeaderboardMessage(entries
+                .Select(entry => new LeaderboardEntryDto(
+                    entry.Rank,
+                    entry.PlayerName,
+                    entry.Score,
+                    entry.Result,
+                    entry.FinishedAtUtc))
+                .ToArray());
+            await SendWithTimeoutAsync(session, message, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception) when (
+            exception is SqliteException
+                or IOException
+                or UnauthorizedAccessException
+                or InvalidDataException)
+        {
+            _log?.Invoke(
+                $"Не удалось прочитать Top-Scores: "
+                + $"{exception.GetType().Name}: {exception.Message}");
+            await SendLeaderboardUnavailableAsync(session, cancellationToken);
+        }
+    }
+
+    private Task SendLeaderboardUnavailableAsync(
+        ClientSession session,
+        CancellationToken cancellationToken)
+    {
+        return SendErrorAsync(
+            session,
+            ProtocolErrorCodes.LeaderboardUnavailable,
+            "The leaderboard is temporarily unavailable.",
+            cancellationToken);
     }
 
     private async Task SendJoinErrorAsync(

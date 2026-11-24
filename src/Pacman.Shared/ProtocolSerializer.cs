@@ -76,6 +76,8 @@ public static class ProtocolSerializer
                 MessageTypes.PlayerInput => DeserializeMessage<PlayerInputMessage>(utf8Json),
                 MessageTypes.GameState => DeserializeMessage<GameStateMessage>(utf8Json),
                 MessageTypes.GameOver => DeserializeMessage<GameOverMessage>(utf8Json),
+                MessageTypes.GetLeaderboard => DeserializeMessage<GetLeaderboardMessage>(utf8Json),
+                MessageTypes.Leaderboard => DeserializeMessage<LeaderboardMessage>(utf8Json),
                 _ => throw new ProtocolException($"Unknown message type '{type}'."),
             };
         }

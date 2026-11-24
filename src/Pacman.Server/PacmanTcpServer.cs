@@ -38,7 +38,8 @@ public sealed class PacmanTcpServer : IAsyncDisposable
         MatchManager? matchManager = null,
         TimeSpan? handshakeTimeout = null,
         TimeSpan? idleTimeout = null,
-        IMatchResultRepository? resultRepository = null)
+        IMatchResultRepository? resultRepository = null,
+        LeaderboardRepository? leaderboardRepository = null)
     {
         ArgumentNullException.ThrowIfNull(address);
 
@@ -61,7 +62,8 @@ public sealed class PacmanTcpServer : IAsyncDisposable
         _coordinator = new GameSessionCoordinator(
             matchManager,
             log: log,
-            resultRepository: resultRepository);
+            resultRepository: resultRepository,
+            leaderboardRepository: leaderboardRepository);
     }
 
     public IPEndPoint? LocalEndPoint => _localEndPoint;
