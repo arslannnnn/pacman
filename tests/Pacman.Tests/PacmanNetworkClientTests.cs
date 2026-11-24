@@ -731,11 +731,115 @@ public sealed class PacmanNetworkClientTests
         Assert.Equal(2, server.ActiveConnectionCount);
     }
 
+    [Fact]
+    public async Task GameStateBurstIsCoalescedWhileCriticalEventsArePreserved()
+    {
+        using var timeout = CreateTimeout();
+        Guid roomId = Guid.NewGuid();
+        Guid playerId = Guid.NewGuid();
+        var allowBurst = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var burstSent = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var result = new GameResultDto(playerId, "timeexpired", null, false);
+        await using var server = new TestSocketServer(async (transport, cancellationToken) =>
+        {
+            await CompleteHandshakeAsync(transport, Guid.NewGuid(), cancellationToken);
+            await allowBurst.Task.WaitAsync(cancellationToken);
+            await transport.SendAsync(
+                new RoomJoinedMessage(roomId, playerId, 1),
+                cancellationToken);
+
+            for (int snapshotNumber = 0; snapshotNumber < 1_000; snapshotNumber++)
+            {
+                await transport.SendAsync(
+                    new GameStateMessage(CreateDeliveryState(roomId, snapshotNumber)),
+                    cancellationToken);
+            }
+
+            await transport.SendAsync(
+                new GameOverMessage(CreateDeliveryState(
+                    roomId,
+                    1_000,
+                    status: "finished",
+                    result: result)),
+                cancellationToken);
+            await transport.SendAsync(
+                new ErrorMessage("after_game", "Critical event after snapshots."),
+                cancellationToken);
+            burstSent.TrySetResult();
+            await transport.ReceiveAsync(cancellationToken);
+        });
+        await using var client = CreateClient(
+            server.EndPoint,
+            "SnapshotBurst",
+            eventQueueCapacity: 4);
+        var store = new ClientGameStateStore();
+        await client.ConnectAsync(timeout.Token);
+        DrainEvents(client, store);
+
+        allowBurst.TrySetResult();
+        await burstSent.Task.WaitAsync(timeout.Token);
+        await DrainUntilAsync(
+            client,
+            store,
+            () => store.Result is not null && store.LastServerError?.Code == "after_game",
+            timeout.Token);
+        int remainingEvents = DrainEvents(client, store);
+
+        Assert.InRange(remainingEvents, 0, 1);
+        Assert.Equal(roomId, store.CurrentRoomId);
+        Assert.Equal(1_000, store.LastSnapshotNumber);
+        Assert.Equal(result, store.Result);
+        Assert.Equal("after_game", store.LastServerError!.Code);
+        Assert.Equal(NetworkConnectionState.Connected, client.State);
+    }
+
+    [Fact]
+    public async Task CriticalEventOverflowClosesConnectionExplicitly()
+    {
+        using var timeout = CreateTimeout();
+        Guid roomId = Guid.NewGuid();
+        var allowOverflow = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var eventsSent = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var server = new TestSocketServer(async (transport, cancellationToken) =>
+        {
+            await CompleteHandshakeAsync(transport, Guid.NewGuid(), cancellationToken);
+            await allowOverflow.Task.WaitAsync(cancellationToken);
+            await transport.SendAsync(new RoomCreatedMessage(roomId), cancellationToken);
+            await transport.SendAsync(
+                new RoomJoinedMessage(roomId, Guid.NewGuid(), 1),
+                cancellationToken);
+            await transport.SendAsync(
+                new ErrorMessage("overflow_trigger", "Third critical event."),
+                cancellationToken);
+            eventsSent.TrySetResult();
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+        });
+        await using var client = CreateClient(
+            server.EndPoint,
+            "CriticalOverflow",
+            eventQueueCapacity: 2);
+        await client.ConnectAsync(timeout.Token);
+        while (client.TryReadEvent(out _))
+        {
+        }
+
+        allowOverflow.TrySetResult();
+        await eventsSent.Task.WaitAsync(timeout.Token);
+        await WaitForStateAsync(client, NetworkConnectionState.ConnectionError, timeout.Token);
+
+        Assert.Contains("event queue is full", client.LastError, StringComparison.OrdinalIgnoreCase);
+    }
+
     private static PacmanNetworkClient CreateClient(
         IPEndPoint endPoint,
         string name,
         TimeSpan? handshakeTimeout = null,
-        TimeSpan? heartbeatInterval = null)
+        TimeSpan? heartbeatInterval = null,
+        int eventQueueCapacity = 32)
     {
         return new PacmanNetworkClient(new PacmanNetworkClientOptions(
             endPoint.Address.ToString(),
@@ -745,8 +849,62 @@ public sealed class PacmanNetworkClientTests
             ConnectTimeout = TimeSpan.FromSeconds(1),
             HandshakeTimeout = handshakeTimeout ?? TimeSpan.FromSeconds(1),
             HeartbeatInterval = heartbeatInterval ?? TimeSpan.FromSeconds(15),
-            EventQueueCapacity = 32,
+            EventQueueCapacity = eventQueueCapacity,
         });
+    }
+
+    private static GameStateDto CreateDeliveryState(
+        Guid roomId,
+        long snapshotNumber,
+        string status = "running",
+        GameResultDto? result = null)
+    {
+        return new GameStateDto(
+            roomId,
+            status,
+            snapshotNumber,
+            21,
+            21,
+            [],
+            [],
+            [],
+            [],
+            60_000,
+            result);
+    }
+
+    private static int DrainEvents(
+        PacmanNetworkClient client,
+        ClientGameStateStore store)
+    {
+        int eventCount = 0;
+
+        while (client.TryReadEvent(out PacmanNetworkEvent? networkEvent))
+        {
+            store.Apply(networkEvent);
+            eventCount++;
+        }
+
+        return eventCount;
+    }
+
+    private static async Task DrainUntilAsync(
+        PacmanNetworkClient client,
+        ClientGameStateStore store,
+        Func<bool> condition,
+        CancellationToken cancellationToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(5));
+
+        while (!condition())
+        {
+            DrainEvents(client, store);
+
+            if (!condition())
+            {
+                await timer.WaitForNextTickAsync(cancellationToken);
+            }
+        }
     }
 
     private static TestSocketServer CreateWelcomingServer(Guid connectionId)

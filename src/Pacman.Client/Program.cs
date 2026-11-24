@@ -25,6 +25,7 @@ await using var networkClient = new PacmanNetworkClient(new PacmanNetworkClientO
     launchOptions.Host,
     launchOptions.Port,
     launchOptions.ClientName));
+var gameStateStore = new ClientGameStateStore();
 Task connectionTask = ConnectForUiAsync(networkClient);
 string statusText = "Connecting";
 string detailText = string.Empty;
@@ -40,6 +41,8 @@ try
 
         while (networkClient.TryReadEvent(out PacmanNetworkEvent? networkEvent))
         {
+            gameStateStore.Apply(networkEvent);
+
             switch (networkEvent)
             {
                 case ConnectionStateChangedEvent stateChanged:
@@ -70,6 +73,23 @@ try
         if (!string.IsNullOrEmpty(detailText))
         {
             Raylib.DrawText(detailText, 20, 150, 18, Color.Orange);
+        }
+
+        if (gameStateStore.CurrentRoomId is Guid roomId)
+        {
+            Raylib.DrawText($"Room ID: {roomId}", 20, 180, 18, Color.LightGray);
+            Raylib.DrawText(
+                $"Room status: {gameStateStore.RoomStatus ?? "unknown"}",
+                20,
+                210,
+                18,
+                Color.LightGray);
+            Raylib.DrawText(
+                $"Snapshot: {gameStateStore.LastSnapshotNumber?.ToString() ?? "none"}",
+                20,
+                240,
+                18,
+                Color.LightGray);
         }
 
         Raylib.EndDrawing();

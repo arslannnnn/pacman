@@ -7,7 +7,7 @@ namespace Pacman.Client;
 public sealed class PacmanNetworkClient : IAsyncDisposable
 {
     private readonly PacmanNetworkClientOptions _options;
-    private readonly Channel<PacmanNetworkEvent> _events;
+    private readonly Channel<PacmanNetworkEvent> _criticalEvents;
     private readonly CancellationTokenSource _lifetimeCancellation = new();
     private readonly TaskCompletionSource _connectFinished = new(
         TaskCreationOptions.RunContinuationsAsynchronously);
@@ -22,6 +22,9 @@ public sealed class PacmanNetworkClient : IAsyncDisposable
     private NetworkConnectionState _state = NetworkConnectionState.Disconnected;
     private Guid? _connectionId;
     private Guid? _pendingHeartbeatRequestId;
+    private ConnectionStateChangedEvent? _latestStateEvent;
+    private MessageReceivedEvent? _latestGameStateEvent;
+    private string? _lastError;
     private int _connectStarted;
     private int _disposeStarted;
 
@@ -30,10 +33,10 @@ public sealed class PacmanNetworkClient : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(options);
         options.Validate();
         _options = options;
-        _events = Channel.CreateBounded<PacmanNetworkEvent>(new BoundedChannelOptions(
+        _criticalEvents = Channel.CreateBounded<PacmanNetworkEvent>(new BoundedChannelOptions(
             options.EventQueueCapacity)
         {
-            FullMode = BoundedChannelFullMode.DropOldest,
+            FullMode = BoundedChannelFullMode.Wait,
             SingleReader = true,
             SingleWriter = false,
             AllowSynchronousContinuations = false,
@@ -63,6 +66,17 @@ public sealed class PacmanNetworkClient : IAsyncDisposable
     }
 
     public string ServerAddress => $"{_options.Host}:{_options.Port}";
+
+    public string? LastError
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _lastError;
+            }
+        }
+    }
 
     public async Task ConnectAsync(CancellationToken cancellationToken = default)
     {
@@ -225,7 +239,33 @@ public sealed class PacmanNetworkClient : IAsyncDisposable
 
     public bool TryReadEvent(out PacmanNetworkEvent? networkEvent)
     {
-        return _events.Reader.TryRead(out networkEvent);
+        lock (_sync)
+        {
+            if (_latestStateEvent is not null)
+            {
+                networkEvent = _latestStateEvent;
+                _latestStateEvent = null;
+                return true;
+            }
+        }
+
+        if (_criticalEvents.Reader.TryRead(out networkEvent))
+        {
+            return true;
+        }
+
+        lock (_sync)
+        {
+            if (_latestGameStateEvent is not null)
+            {
+                networkEvent = _latestGameStateEvent;
+                _latestGameStateEvent = null;
+                return true;
+            }
+        }
+
+        networkEvent = null;
+        return false;
     }
 
     public async ValueTask DisposeAsync()
@@ -260,7 +300,7 @@ public sealed class PacmanNetworkClient : IAsyncDisposable
         _sendOperationLock.Release();
         DisposeConnectionResources();
         SetState(NetworkConnectionState.Disconnected);
-        _events.Writer.TryComplete();
+        _criticalEvents.Writer.TryComplete();
         _sendOperationLock.Dispose();
         _lifetimeCancellation.Dispose();
     }
@@ -288,7 +328,13 @@ public sealed class PacmanNetworkClient : IAsyncDisposable
                     AcknowledgeHeartbeat(pong.RequestId);
                 }
 
-                PublishEvent(new MessageReceivedEvent(message));
+                if (!PublishEvent(new MessageReceivedEvent(message)))
+                {
+                    SetState(
+                        NetworkConnectionState.ConnectionError,
+                        "The client event queue is full; the connection was closed safely.");
+                    return;
+                }
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -505,6 +551,15 @@ public sealed class PacmanNetworkClient : IAsyncDisposable
         {
             changed = _state != state || detail is not null;
             _state = state;
+
+            if (state is NetworkConnectionState.Connecting or NetworkConnectionState.Connected)
+            {
+                _lastError = null;
+            }
+            else if (detail is not null)
+            {
+                _lastError = detail;
+            }
         }
 
         if (changed)
@@ -513,9 +568,24 @@ public sealed class PacmanNetworkClient : IAsyncDisposable
         }
     }
 
-    private void PublishEvent(PacmanNetworkEvent networkEvent)
+    private bool PublishEvent(PacmanNetworkEvent networkEvent)
     {
-        _events.Writer.TryWrite(networkEvent);
+        lock (_sync)
+        {
+            if (networkEvent is ConnectionStateChangedEvent stateChanged)
+            {
+                _latestStateEvent = stateChanged;
+                return true;
+            }
+
+            if (networkEvent is MessageReceivedEvent { Message: GameStateMessage })
+            {
+                _latestGameStateEvent = (MessageReceivedEvent)networkEvent;
+                return true;
+            }
+        }
+
+        return _criticalEvents.Writer.TryWrite(networkEvent);
     }
 
     private static string GetSafeErrorMessage(Exception exception)
