@@ -27,6 +27,7 @@ await using var networkClient = new PacmanNetworkClient(new PacmanNetworkClientO
     launchOptions.ClientName));
 var gameStateStore = new ClientGameStateStore();
 var lobbyController = new ClientLobbyController(networkClient, gameStateStore);
+var gameRenderer = new GameRenderer();
 Task connectionTask = ConnectForUiAsync(networkClient);
 Task<bool>? lobbyActionTask = null;
 string statusText = "Connecting";
@@ -91,87 +92,100 @@ try
 
         Raylib.BeginDrawing();
         Raylib.ClearBackground(Color.Black);
-        Raylib.DrawCircle(740, 55, 28, Color.Yellow);
-        Raylib.DrawText("Pac-Man PvP Race", 20, 20, 24, Color.RayWhite);
-        Raylib.DrawText($"Status: {statusText}", 20, 60, 20, Color.RayWhite);
-        Raylib.DrawText($"Server: {networkClient.ServerAddress}", 20, 90, 20, Color.LightGray);
-        Raylib.DrawText($"Player name: {launchOptions.ClientName}", 20, 120, 20, Color.LightGray);
+        GameStateDto? currentGameState = gameStateStore.LastGameState;
 
-        if (networkClient.ConnectionId is Guid connectionId)
+        if (currentGameState is not null
+            && string.Equals(
+                gameStateStore.RoomStatus,
+                "running",
+                StringComparison.OrdinalIgnoreCase))
         {
-            Raylib.DrawText($"Connection ID: {connectionId}", 20, 150, 18, Color.LightGray);
-        }
-
-        string lobbyMessage = lobbyController.LastError
-            ?? lobbyController.StatusMessage;
-
-        if (!string.IsNullOrEmpty(lobbyMessage))
-        {
-            Color messageColor = lobbyController.LastError is null ? Color.LightGray : Color.Orange;
-            Raylib.DrawText(lobbyMessage, 20, 180, 18, messageColor);
-        }
-
-        if (gameStateStore.CurrentRoomId is Guid roomId)
-        {
-            Raylib.DrawText($"Current room: {roomId}", 20, 210, 18, Color.LightGray);
-            Raylib.DrawText(
-                $"Player ID: {gameStateStore.PlayerId?.ToString() ?? "pending"}",
-                20,
-                235,
-                18,
-                Color.LightGray);
-            Raylib.DrawText(
-                $"Room status: {gameStateStore.RoomStatus ?? "unknown"}",
-                20,
-                260,
-                18,
-                Color.LightGray);
-            Raylib.DrawText(
-                $"Snapshot: {gameStateStore.LastSnapshotNumber?.ToString() ?? "none"}",
-                20,
-                285,
-                18,
-                Color.LightGray);
-        }
-
-        Raylib.DrawText("Rooms (R to refresh):", 20, 320, 20, Color.RayWhite);
-        IReadOnlyList<RoomInfoDto> rooms = lobbyController.Rooms;
-
-        if (rooms.Count == 0)
-        {
-            Raylib.DrawText("No rooms", 35, 350, 18, Color.Gray);
+            gameRenderer.Draw(currentGameState, screenWidth, screenHeight);
         }
         else
         {
-            int visibleRoomCount = Math.Min(rooms.Count, 7);
-            int firstVisibleRoom = Math.Clamp(
-                lobbyController.SelectedRoomIndex - visibleRoomCount + 1,
-                0,
-                rooms.Count - visibleRoomCount);
+            Raylib.DrawCircle(740, 55, 28, Color.Yellow);
+            Raylib.DrawText("Pac-Man PvP Race", 20, 20, 24, Color.RayWhite);
+            Raylib.DrawText($"Status: {statusText}", 20, 60, 20, Color.RayWhite);
+            Raylib.DrawText($"Server: {networkClient.ServerAddress}", 20, 90, 20, Color.LightGray);
+            Raylib.DrawText($"Player name: {launchOptions.ClientName}", 20, 120, 20, Color.LightGray);
 
-            for (int row = 0; row < visibleRoomCount; row++)
+            if (networkClient.ConnectionId is Guid connectionId)
             {
-                int index = firstVisibleRoom + row;
-                RoomInfoDto room = rooms[index];
-                bool selected = index == lobbyController.SelectedRoomIndex;
-                string shortRoomId = room.RoomId.ToString("N")[..8];
-                string roomText = $"{shortRoomId}  {room.Status}  "
-                    + $"{room.ParticipantCount}/{room.Capacity}";
-                Raylib.DrawText(
-                    selected ? $"> {roomText}" : $"  {roomText}",
-                    35,
-                    350 + (row * 25),
-                    18,
-                    selected ? Color.Yellow : Color.LightGray);
+                Raylib.DrawText($"Connection ID: {connectionId}", 20, 150, 18, Color.LightGray);
             }
-        }
 
-        Raylib.DrawText(
-            "C Create | R Refresh | Up/Down Select | Enter Join | L Leave | Esc Exit",
-            20,
-            560,
-            16,
-            Color.Gray);
+            string lobbyMessage = lobbyController.LastError
+                ?? lobbyController.StatusMessage;
+
+            if (!string.IsNullOrEmpty(lobbyMessage))
+            {
+                Color messageColor = lobbyController.LastError is null ? Color.LightGray : Color.Orange;
+                Raylib.DrawText(lobbyMessage, 20, 180, 18, messageColor);
+            }
+
+            if (gameStateStore.CurrentRoomId is Guid roomId)
+            {
+                Raylib.DrawText($"Current room: {roomId}", 20, 210, 18, Color.LightGray);
+                Raylib.DrawText(
+                    $"Player ID: {gameStateStore.PlayerId?.ToString() ?? "pending"}",
+                    20,
+                    235,
+                    18,
+                    Color.LightGray);
+                Raylib.DrawText(
+                    $"Room status: {gameStateStore.RoomStatus ?? "unknown"}",
+                    20,
+                    260,
+                    18,
+                    Color.LightGray);
+                Raylib.DrawText(
+                    $"Snapshot: {gameStateStore.LastSnapshotNumber?.ToString() ?? "none"}",
+                    20,
+                    285,
+                    18,
+                    Color.LightGray);
+            }
+
+            Raylib.DrawText("Rooms (R to refresh):", 20, 320, 20, Color.RayWhite);
+            IReadOnlyList<RoomInfoDto> rooms = lobbyController.Rooms;
+
+            if (rooms.Count == 0)
+            {
+                Raylib.DrawText("No rooms", 35, 350, 18, Color.Gray);
+            }
+            else
+            {
+                int visibleRoomCount = Math.Min(rooms.Count, 7);
+                int firstVisibleRoom = Math.Clamp(
+                    lobbyController.SelectedRoomIndex - visibleRoomCount + 1,
+                    0,
+                    rooms.Count - visibleRoomCount);
+
+                for (int row = 0; row < visibleRoomCount; row++)
+                {
+                    int index = firstVisibleRoom + row;
+                    RoomInfoDto room = rooms[index];
+                    bool selected = index == lobbyController.SelectedRoomIndex;
+                    string shortRoomId = room.RoomId.ToString("N")[..8];
+                    string roomText = $"{shortRoomId}  {room.Status}  "
+                        + $"{room.ParticipantCount}/{room.Capacity}";
+                    Raylib.DrawText(
+                        selected ? $"> {roomText}" : $"  {roomText}",
+                        35,
+                        350 + (row * 25),
+                        18,
+                        selected ? Color.Yellow : Color.LightGray);
+                }
+            }
+
+            Raylib.DrawText(
+                "C Create | R Refresh | Up/Down Select | Enter Join | L Leave | Esc Exit",
+                20,
+                560,
+                16,
+                Color.Gray);
+        }
 
         Raylib.EndDrawing();
     }
