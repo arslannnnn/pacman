@@ -8,6 +8,26 @@ public readonly record struct MazeRectangle(float X, float Y, float Width, float
 
 public readonly record struct MazeCircle(float CenterX, float CenterY, float Radius);
 
+public enum GameEntityColor
+{
+    PlayerOneYellow,
+    PlayerTwoSkyBlue,
+    GhostRed,
+    GhostPink,
+    GhostOrange,
+}
+
+public sealed record PlayerRenderData(
+    Guid PlayerId,
+    MazeCircle Body,
+    string Direction,
+    GameEntityColor Color);
+
+public sealed record GhostRenderData(
+    int GhostId,
+    MazeCircle Body,
+    GameEntityColor Color);
+
 public sealed record MazeLayout(
     int Columns,
     int Rows,
@@ -41,11 +61,15 @@ public sealed record MazeLayout(
 public sealed record MazeRenderData(
     MazeLayout Layout,
     MazeRectangle[] Walls,
-    MazeCircle[] Pellets);
+    MazeCircle[] Pellets,
+    GhostRenderData[] Ghosts,
+    PlayerRenderData[] Players);
 
 public static class MazeLayoutCalculator
 {
     private const float PelletRadiusInCells = 0.14f;
+    private const float PlayerRadiusInCells = 0.35f;
+    private const float GhostRadiusInCells = 0.34f;
 
     public static MazeLayout? Calculate(int columns, int rows, MazeViewport viewport)
     {
@@ -79,6 +103,8 @@ public static class MazeLayoutCalculator
     {
         if (state is null
             || state.Walls is null
+            || state.Players is null
+            || state.Ghosts is null
             || state.RemainingPellets is null)
         {
             return null;
@@ -99,8 +125,10 @@ public static class MazeLayoutCalculator
             .Where(point => point is not null && IsInside(layout, point))
             .Select(point => CreatePellet(layout, point))
             .ToArray();
+        GhostRenderData[] ghosts = CreateGhosts(state.Ghosts, layout);
+        PlayerRenderData[] players = CreatePlayers(state.Players, layout);
 
-        return new MazeRenderData(layout, walls, pellets);
+        return new MazeRenderData(layout, walls, pellets, ghosts, players);
     }
 
     private static bool IsValidViewport(MazeViewport viewport)
@@ -123,11 +151,79 @@ public static class MazeLayoutCalculator
 
     private static MazeCircle CreatePellet(MazeLayout layout, GridPointDto point)
     {
+        return CreateCircle(layout, point, PelletRadiusInCells);
+    }
+
+    private static PlayerRenderData[] CreatePlayers(
+        NetworkPlayerDto[] players,
+        MazeLayout layout)
+    {
+        Dictionary<Guid, GameEntityColor> colors = players
+            .Where(player => player is not null && player.PlayerId != Guid.Empty)
+            .Select(player => player.PlayerId)
+            .Distinct()
+            .Order()
+            .Take(2)
+            .Select((playerId, index) => new
+            {
+                PlayerId = playerId,
+                Color = index == 0
+                    ? GameEntityColor.PlayerOneYellow
+                    : GameEntityColor.PlayerTwoSkyBlue,
+            })
+            .ToDictionary(item => item.PlayerId, item => item.Color);
+
+        return players
+            .Where(player => player is not null
+                && player.Position is not null
+                && player.Lives > 0
+                && !player.IsEliminated
+                && colors.ContainsKey(player.PlayerId)
+                && IsInside(layout, player.Position))
+            .Select(player => new PlayerRenderData(
+                player.PlayerId,
+                CreateCircle(layout, player.Position, PlayerRadiusInCells),
+                player.Direction,
+                colors[player.PlayerId]))
+            .ToArray();
+    }
+
+    private static GhostRenderData[] CreateGhosts(
+        NetworkGhostDto[] ghosts,
+        MazeLayout layout)
+    {
+        return ghosts
+            .Where(ghost => ghost is not null
+                && ghost.Position is not null
+                && IsInside(layout, ghost.Position))
+            .Select(ghost => new GhostRenderData(
+                ghost.GhostId,
+                CreateCircle(layout, ghost.Position, GhostRadiusInCells),
+                GetGhostColor(ghost.GhostId)))
+            .ToArray();
+    }
+
+    private static MazeCircle CreateCircle(
+        MazeLayout layout,
+        GridPointDto point,
+        float radiusInCells)
+    {
         MazeRectangle cell = layout.GetCellBounds(point.X, point.Y);
 
         return new MazeCircle(
             cell.X + (cell.Width / 2f),
             cell.Y + (cell.Height / 2f),
-            layout.CellSize * PelletRadiusInCells);
+            layout.CellSize * radiusInCells);
+    }
+
+    private static GameEntityColor GetGhostColor(int ghostId)
+    {
+        return ghostId switch
+        {
+            1 => GameEntityColor.GhostRed,
+            2 => GameEntityColor.GhostPink,
+            3 => GameEntityColor.GhostOrange,
+            _ => GameEntityColor.GhostRed,
+        };
     }
 }
