@@ -55,6 +55,13 @@ internal sealed class NetworkTestClient : IAsyncDisposable
         await SocketTestHelper.SendAllAsync(_socket, frame, cancellationToken);
     }
 
+    public Task SendRawBytesAsync(
+        ReadOnlyMemory<byte> bytes,
+        CancellationToken cancellationToken)
+    {
+        return SocketTestHelper.SendAllAsync(_socket, bytes, cancellationToken);
+    }
+
     public async Task<T> ReceiveUntilAsync<T>(
         Func<T, bool>? predicate = null,
         CancellationToken cancellationToken = default)

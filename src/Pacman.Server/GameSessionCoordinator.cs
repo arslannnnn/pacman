@@ -107,7 +107,7 @@ public sealed class GameSessionCoordinator
             default:
                 await SendErrorAsync(
                     session,
-                    "unexpected_message",
+                    ProtocolErrorCodes.UnexpectedMessage,
                     $"Message type '{message.Type}' is not valid from a connected client.",
                     cancellationToken);
                 break;
@@ -276,7 +276,7 @@ public sealed class GameSessionCoordinator
         {
             await SendErrorAsync(
                 session,
-                "not_in_room",
+                ProtocolErrorCodes.NotInRoom,
                 "The connection is not participating in a room.",
                 cancellationToken);
             return;
@@ -303,7 +303,7 @@ public sealed class GameSessionCoordinator
         {
             await SendErrorAsync(
                 session,
-                "invalid_direction",
+                ProtocolErrorCodes.InvalidDirection,
                 "Direction must be one of: none, up, down, left, right.",
                 cancellationToken);
             return;
@@ -318,7 +318,7 @@ public sealed class GameSessionCoordinator
         {
             await SendErrorAsync(
                 session,
-                "input_rejected",
+                ProtocolErrorCodes.InputRejected,
                 "Player input is only accepted while participating in a running match.",
                 cancellationToken);
         }
@@ -331,13 +331,19 @@ public sealed class GameSessionCoordinator
     {
         (string code, string message) = result switch
         {
-            RoomJoinResult.RoomNotFound => ("room_not_found", "The requested room does not exist."),
-            RoomJoinResult.AlreadyJoined => ("already_joined", "The participant is already in this room."),
-            RoomJoinResult.AlreadyInAnotherRoom => ("already_in_room", "The participant is already in another room."),
-            RoomJoinResult.RoomFull => ("room_full", "The requested room already has two participants."),
-            RoomJoinResult.RoomFinished => ("room_finished", "The requested room has already finished."),
-            RoomJoinResult.RoomLimitReached => ("room_limit_reached", "The server room limit has been reached."),
-            _ => ("join_failed", "The room operation failed."),
+            RoomJoinResult.RoomNotFound =>
+                (ProtocolErrorCodes.RoomNotFound, "The requested room does not exist."),
+            RoomJoinResult.AlreadyJoined =>
+                (ProtocolErrorCodes.AlreadyJoined, "The participant is already in this room."),
+            RoomJoinResult.AlreadyInAnotherRoom =>
+                (ProtocolErrorCodes.AlreadyInRoom, "The participant is already in another room."),
+            RoomJoinResult.RoomFull =>
+                (ProtocolErrorCodes.RoomFull, "The requested room already has two participants."),
+            RoomJoinResult.RoomFinished =>
+                (ProtocolErrorCodes.RoomFinished, "The requested room has already finished."),
+            RoomJoinResult.RoomLimitReached =>
+                (ProtocolErrorCodes.RoomLimitReached, "The server room limit has been reached."),
+            _ => (ProtocolErrorCodes.JoinFailed, "The room operation failed."),
         };
 
         await SendErrorAsync(session, code, message, cancellationToken);

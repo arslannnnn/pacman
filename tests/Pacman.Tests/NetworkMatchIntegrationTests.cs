@@ -138,6 +138,11 @@ public sealed class NetworkMatchIntegrationTests
             $"{{\"type\":\"player_input\",\"direction\":\"right\",\"playerId\":\"{remainingJoined.PlayerId}\",\"score\":999999}}",
             timeout.Token);
 
+        ErrorMessage rejection = await attacker.ReceiveUntilAsync<ErrorMessage>(
+            cancellationToken: timeout.Token);
+        Assert.Equal("invalid_message", rejection.Code);
+        Assert.Null(await attacker.Transport.ReceiveAsync(timeout.Token));
+
         GameOverMessage gameOver = await remaining.ReceiveUntilAsync<GameOverMessage>(
             cancellationToken: timeout.Token);
         Assert.Equal("disconnect", gameOver.State.Result!.Reason);

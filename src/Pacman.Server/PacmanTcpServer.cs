@@ -238,7 +238,9 @@ public sealed class PacmanTcpServer : IAsyncDisposable
             if (firstMessage is not HelloMessage hello)
             {
                 await connection.Transport.SendAsync(
-                    new ErrorMessage("expected_hello", "The first message must be 'hello'."),
+                    new ErrorMessage(
+                        ProtocolErrorCodes.ExpectedHello,
+                        "The first message must be 'hello'."),
                     cancellationToken);
                 return;
             }
@@ -247,7 +249,7 @@ public sealed class PacmanTcpServer : IAsyncDisposable
             {
                 await connection.Transport.SendAsync(
                     new ErrorMessage(
-                        "incompatible_protocol_version",
+                        ProtocolErrorCodes.IncompatibleProtocolVersion,
                         $"Server requires protocol version {ProtocolConstants.CurrentVersion}."),
                     cancellationToken);
                 return;
@@ -258,7 +260,7 @@ public sealed class PacmanTcpServer : IAsyncDisposable
             {
                 await connection.Transport.SendAsync(
                     new ErrorMessage(
-                        "invalid_client_name",
+                        ProtocolErrorCodes.InvalidClientName,
                         $"Client name must contain 1..{MaxClientNameLength} characters."),
                     cancellationToken);
                 return;
@@ -404,7 +406,9 @@ public sealed class PacmanTcpServer : IAsyncDisposable
         try
         {
             await connection.Transport.SendAsync(
-                new ErrorMessage("invalid_message", "The received frame or JSON message is invalid."),
+                new ErrorMessage(
+                    ProtocolErrorCodes.InvalidMessage,
+                    "The received frame or JSON message is invalid."),
                 cancellationToken);
         }
         catch (Exception exception) when (
