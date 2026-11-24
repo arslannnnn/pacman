@@ -26,11 +26,15 @@ await using var networkClient = new PacmanNetworkClient(new PacmanNetworkClientO
     launchOptions.Port,
     launchOptions.ClientName));
 var gameStateStore = new ClientGameStateStore();
+var lobbyController = new ClientLobbyController(networkClient, gameStateStore);
 Task connectionTask = ConnectForUiAsync(networkClient);
+Task<bool>? lobbyActionTask = null;
 string statusText = "Connecting";
-string detailText = string.Empty;
 
-Raylib.InitWindow(screenWidth, screenHeight, "Pac-Man PvP Race");
+Raylib.InitWindow(
+    screenWidth,
+    screenHeight,
+    $"Pac-Man PvP Race — {launchOptions.ClientName}");
 Raylib.SetTargetFPS(60);
 
 try
@@ -41,56 +45,133 @@ try
 
         while (networkClient.TryReadEvent(out PacmanNetworkEvent? networkEvent))
         {
-            gameStateStore.Apply(networkEvent);
+            lobbyController.HandleEvent(networkEvent);
 
             switch (networkEvent)
             {
                 case ConnectionStateChangedEvent stateChanged:
                     statusText = ToDisplayText(stateChanged.State);
-                    detailText = stateChanged.Detail ?? string.Empty;
                     break;
-                case MessageReceivedEvent { Message: ErrorMessage error }:
-                    detailText = $"Server error: {error.Code} — {error.Message}";
-                    break;
-                case MessageReceivedEvent { Message: PongMessage }:
-                    detailText = "Pong received";
-                    break;
+            }
+        }
+
+        if (lobbyActionTask is { IsCompleted: true })
+        {
+            _ = lobbyActionTask.Exception;
+            lobbyActionTask = null;
+        }
+
+        if (lobbyActionTask is null)
+        {
+            if (Raylib.IsKeyPressed(KeyboardKey.C))
+            {
+                lobbyActionTask = lobbyController.CreateRoomAsync();
+            }
+            else if (Raylib.IsKeyPressed(KeyboardKey.R))
+            {
+                lobbyActionTask = lobbyController.RefreshRoomsAsync();
+            }
+            else if (Raylib.IsKeyPressed(KeyboardKey.Up))
+            {
+                lobbyController.SelectPreviousRoom();
+            }
+            else if (Raylib.IsKeyPressed(KeyboardKey.Down))
+            {
+                lobbyController.SelectNextRoom();
+            }
+            else if (Raylib.IsKeyPressed(KeyboardKey.Enter))
+            {
+                lobbyActionTask = lobbyController.JoinSelectedRoomAsync();
+            }
+            else if (Raylib.IsKeyPressed(KeyboardKey.L))
+            {
+                lobbyActionTask = lobbyController.LeaveRoomAsync();
             }
         }
 
         Raylib.BeginDrawing();
         Raylib.ClearBackground(Color.Black);
-        Raylib.DrawCircle(screenWidth / 2, screenHeight / 2, 50, Color.Yellow);
+        Raylib.DrawCircle(740, 55, 28, Color.Yellow);
         Raylib.DrawText("Pac-Man PvP Race", 20, 20, 24, Color.RayWhite);
         Raylib.DrawText($"Status: {statusText}", 20, 60, 20, Color.RayWhite);
         Raylib.DrawText($"Server: {networkClient.ServerAddress}", 20, 90, 20, Color.LightGray);
+        Raylib.DrawText($"Player name: {launchOptions.ClientName}", 20, 120, 20, Color.LightGray);
 
         if (networkClient.ConnectionId is Guid connectionId)
         {
-            Raylib.DrawText($"Connection ID: {connectionId}", 20, 120, 18, Color.LightGray);
+            Raylib.DrawText($"Connection ID: {connectionId}", 20, 150, 18, Color.LightGray);
         }
 
-        if (!string.IsNullOrEmpty(detailText))
+        string lobbyMessage = lobbyController.LastError
+            ?? lobbyController.StatusMessage;
+
+        if (!string.IsNullOrEmpty(lobbyMessage))
         {
-            Raylib.DrawText(detailText, 20, 150, 18, Color.Orange);
+            Color messageColor = lobbyController.LastError is null ? Color.LightGray : Color.Orange;
+            Raylib.DrawText(lobbyMessage, 20, 180, 18, messageColor);
         }
 
         if (gameStateStore.CurrentRoomId is Guid roomId)
         {
-            Raylib.DrawText($"Room ID: {roomId}", 20, 180, 18, Color.LightGray);
+            Raylib.DrawText($"Current room: {roomId}", 20, 210, 18, Color.LightGray);
+            Raylib.DrawText(
+                $"Player ID: {gameStateStore.PlayerId?.ToString() ?? "pending"}",
+                20,
+                235,
+                18,
+                Color.LightGray);
             Raylib.DrawText(
                 $"Room status: {gameStateStore.RoomStatus ?? "unknown"}",
                 20,
-                210,
+                260,
                 18,
                 Color.LightGray);
             Raylib.DrawText(
                 $"Snapshot: {gameStateStore.LastSnapshotNumber?.ToString() ?? "none"}",
                 20,
-                240,
+                285,
                 18,
                 Color.LightGray);
         }
+
+        Raylib.DrawText("Rooms (R to refresh):", 20, 320, 20, Color.RayWhite);
+        IReadOnlyList<RoomInfoDto> rooms = lobbyController.Rooms;
+
+        if (rooms.Count == 0)
+        {
+            Raylib.DrawText("No rooms", 35, 350, 18, Color.Gray);
+        }
+        else
+        {
+            int visibleRoomCount = Math.Min(rooms.Count, 7);
+            int firstVisibleRoom = Math.Clamp(
+                lobbyController.SelectedRoomIndex - visibleRoomCount + 1,
+                0,
+                rooms.Count - visibleRoomCount);
+
+            for (int row = 0; row < visibleRoomCount; row++)
+            {
+                int index = firstVisibleRoom + row;
+                RoomInfoDto room = rooms[index];
+                bool selected = index == lobbyController.SelectedRoomIndex;
+                string shortRoomId = room.RoomId.ToString("N")[..8];
+                string roomText = $"{shortRoomId}  {room.Status}  "
+                    + $"{room.ParticipantCount}/{room.Capacity}";
+                Raylib.DrawText(
+                    selected ? $"> {roomText}" : $"  {roomText}",
+                    35,
+                    350 + (row * 25),
+                    18,
+                    selected ? Color.Yellow : Color.LightGray);
+            }
+        }
+
+        Raylib.DrawText(
+            "C Create | R Refresh | Up/Down Select | Enter Join | L Leave | Esc Exit",
+            20,
+            560,
+            16,
+            Color.Gray);
 
         Raylib.EndDrawing();
     }
