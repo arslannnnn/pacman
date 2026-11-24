@@ -25,6 +25,7 @@ public sealed class ScoreDatabase
         """;
 
     private readonly string _connectionString;
+    private readonly string _readOnlyConnectionString;
 
     public ScoreDatabase(string databasePath)
     {
@@ -40,11 +41,19 @@ public sealed class ScoreDatabase
             Mode = SqliteOpenMode.ReadWriteCreate,
             Pooling = false,
         }.ToString();
+        _readOnlyConnectionString = new SqliteConnectionStringBuilder
+        {
+            DataSource = DatabasePath,
+            Mode = SqliteOpenMode.ReadOnly,
+            Pooling = false,
+        }.ToString();
     }
 
     public string DatabasePath { get; }
 
     internal SqliteConnection CreateConnection() => new(_connectionString);
+
+    internal SqliteConnection CreateReadOnlyConnection() => new(_readOnlyConnectionString);
 
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
