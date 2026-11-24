@@ -9,7 +9,7 @@
 - `Pacman.Server` — TCP-соединения, координатор сессий, комнаты и планировщики.
 - `Pacman.GameLogic` — детерминированные правила, карта, движение, столкновения и результат.
 - `Pacman.Shared` — сетевые сообщения, DTO, JSON и framing.
-- `Pacman.Client` — Raylib-интерфейс; на этом этапе к игровому протоколу не подключён.
+- `Pacman.Client` — Raylib-интерфейс и асинхронный raw-Socket клиент протокола.
 - `Pacman.Tests` — модульные и loopback-интеграционные тесты без GUI.
 
 ```text
@@ -17,10 +17,30 @@ Pacman.Client ───────> Pacman.Shared
 Pacman.GameLogic ────> Pacman.Shared
 Pacman.Server ───────> Pacman.Shared
 Pacman.Server ───────> Pacman.GameLogic
-Pacman.Tests ────────> Shared / GameLogic / Server
+Pacman.Tests ────────> Shared / GameLogic / Server / Client
 ```
 
 Сервер и игровая логика не зависят от Raylib; клиент не ссылается на `Pacman.GameLogic`.
+
+## Клиентский сетевой путь
+
+```text
+PacmanNetworkClient.ConnectAsync
+   ↓ System.Net.Sockets.Socket
+SocketMessageTransport
+   ↓ hello → welcome
+ConnectionId + Connected
+   ↓ один асинхронный receive-loop
+ProtocolMessage / состояние соединения
+   ↓ bounded Channel, DropOldest
+Raylib main loop → TryReadEvent
+```
+
+`PacmanNetworkClient` выполняет ограниченные по времени подключение и handshake, после `welcome` сохраняет серверный `connectionId` и запускает ровно один цикл чтения. Компонент принимает и отправляет типизированные сообщения `Pacman.Shared`; framing, JSON и лимит 64 KiB остаются внутри общего `SocketMessageTransport`.
+
+Сетевой цикл не вызывает Raylib. Он помещает сообщения и изменения состояния в ограниченную очередь событий, которую графический поток опрашивает между кадрами. При переполнении удаляется самое старое событие, поэтому сетевой производитель не блокирует графический цикл и память очереди ограничена. Текущее состояние также хранится отдельно, поэтому GUI не зависит от сохранности старого события состояния.
+
+Один экземпляр клиента допускает одну попытку подключения. Закрытие окна отменяет connect/handshake/receive через общий `CancellationTokenSource`, закрывает `Socket` и ожидает завершения сетевой задачи. Автоматическое переподключение и heartbeat пока отсутствуют.
 
 ## Сетевой путь
 
@@ -65,4 +85,4 @@ Waiting-комнаты не продвигают время, Finished-комна
 
 ## Дальнейшие этапы
 
-Транспорт, игровой движок, комнаты и полная серверная TCP-интеграция матча реализованы. Подключение графического клиента и SQLite Top-Scores остаются отдельными следующими этапами.
+Транспорт, игровой движок, комнаты, серверная TCP-интеграция матча, SQLite Top-Scores и базовое подключение графического клиента реализованы. Lobby, heartbeat и отображение серверных игровых снимков остаются отдельными следующими этапами.
