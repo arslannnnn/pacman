@@ -5,6 +5,7 @@
 ## Требования
 
 - .NET SDK 10;
+- SQLite через NuGet-пакет `Microsoft.Data.Sqlite` 10.0.15, восстанавливается автоматически;
 - графическое окружение с поддержкой OpenGL для запуска клиента.
 
 ## Сборка и тесты
@@ -23,10 +24,11 @@ dotnet test Pacman.slnx --no-build
 dotnet run --project src/Pacman.Server
 ```
 
-По умолчанию сервер слушает `127.0.0.1:5000`. Адрес и порт можно изменить аргументами после `--`:
+По умолчанию сервер слушает `127.0.0.1:5000` и инициализирует SQLite-файл `data/pacman.db`. Адрес, порт и путь к базе можно изменить аргументами после `--`:
 
 ```bash
-dotnet run --project src/Pacman.Server -- --address 0.0.0.0 --port 5050
+dotnet run --project src/Pacman.Server -- \
+  --address 0.0.0.0 --port 5050 --database ./data/pacman.db
 ```
 
 Остановка выполняется сочетанием `Ctrl+C`. Сервер использует TCP и только базовый `System.Net.Sockets.Socket`. Он обслуживает несколько соединений и независимых матчей в одном процессе. Handshake и полный сценарий описаны в `docs/protocol.md`.
@@ -74,3 +76,4 @@ dotnet run --project src/Pacman.Client
 - `docs/protocol.md` — версия и полное описание текущего сетевого протокола.
 - `docs/game-rules.md` — карта, игровой цикл, конфликты, очки и завершение матча.
 - `docs/match-lifecycle.md` — комнаты, команды, синхронизация и жизненный цикл матчей.
+- `docs/top-scores.md` — SQLite-схема для будущего хранения результатов и её ограничения.

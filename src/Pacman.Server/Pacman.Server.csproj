@@ -8,6 +8,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.15" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../Pacman.GameLogic/Pacman.GameLogic.csproj" />
     <ProjectReference Include="../Pacman.Shared/Pacman.Shared.csproj" />
   </ItemGroup>

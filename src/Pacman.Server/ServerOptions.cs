@@ -4,7 +4,10 @@ using Pacman.Shared;
 
 namespace Pacman.Server;
 
-public sealed record ServerOptions(IPAddress Address, int Port)
+public sealed record ServerOptions(
+    IPAddress Address,
+    int Port,
+    string DatabasePath = "data/pacman.db")
 {
     public static ServerOptions Parse(string[] args)
     {
@@ -12,6 +15,7 @@ public sealed record ServerOptions(IPAddress Address, int Port)
 
         IPAddress address = IPAddress.Parse(ProtocolConstants.DefaultServerAddress);
         int port = ProtocolConstants.DefaultServerPort;
+        string databasePath = "data/pacman.db";
 
         for (int index = 0; index < args.Length; index++)
         {
@@ -33,13 +37,21 @@ public sealed record ServerOptions(IPAddress Address, int Port)
             {
                 port = ParsePort(argument["--port=".Length..]);
             }
+            else if (argument == "--database")
+            {
+                databasePath = ParseDatabasePath(ReadValue(args, ref index, argument));
+            }
+            else if (argument.StartsWith("--database=", StringComparison.Ordinal))
+            {
+                databasePath = ParseDatabasePath(argument["--database=".Length..]);
+            }
             else
             {
                 throw new ArgumentException($"Неизвестный аргумент сервера: {argument}");
             }
         }
 
-        return new ServerOptions(address, port);
+        return new ServerOptions(address, port, databasePath);
     }
 
     private static string ReadValue(string[] args, ref int index, string option)
@@ -73,5 +85,15 @@ public sealed record ServerOptions(IPAddress Address, int Port)
         }
 
         return port;
+    }
+
+    private static string ParseDatabasePath(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            throw new ArgumentException("Путь к базе данных не может быть пустым.");
+        }
+
+        return value;
     }
 }

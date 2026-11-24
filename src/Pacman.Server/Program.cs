@@ -3,6 +3,9 @@
 try
 {
     ServerOptions options = ServerOptions.Parse(args);
+    var scoreDatabase = new ScoreDatabase(options.DatabasePath);
+    await scoreDatabase.InitializeAsync();
+    Console.WriteLine($"SQLite-база Top-Scores готова: {scoreDatabase.DatabasePath}");
     await using var server = new PacmanTcpServer(options.Address, options.Port, Console.WriteLine);
     using var shutdown = new CancellationTokenSource();
 
@@ -37,6 +40,12 @@ catch (ArgumentException exception)
 {
     Console.Error.WriteLine(exception.Message);
     Console.Error.WriteLine(
-        "Использование: dotnet run --project src/Pacman.Server -- [--address 127.0.0.1] [--port 5000]");
+        "Использование: dotnet run --project src/Pacman.Server -- "
+        + "[--address 127.0.0.1] [--port 5000] [--database data/pacman.db]");
+    return 1;
+}
+catch (ScoreDatabaseException exception)
+{
+    Console.Error.WriteLine(exception.Message);
     return 1;
 }
