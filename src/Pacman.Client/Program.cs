@@ -27,9 +27,13 @@ await using var networkClient = new PacmanNetworkClient(new PacmanNetworkClientO
     launchOptions.ClientName));
 var gameStateStore = new ClientGameStateStore();
 var lobbyController = new ClientLobbyController(networkClient, gameStateStore);
+var inputController = new ClientInputController(networkClient, gameStateStore);
 var gameRenderer = new GameRenderer();
 Task connectionTask = ConnectForUiAsync(networkClient);
 Task<bool>? lobbyActionTask = null;
+Task<bool>? inputTask = null;
+ClientDirectionalKeys? pendingInput = null;
+using var inputCancellation = new CancellationTokenSource();
 string statusText = "Connecting";
 
 Raylib.InitWindow(
@@ -48,6 +52,11 @@ try
         {
             lobbyController.HandleEvent(networkEvent);
 
+            if (inputController.HandleEvent(networkEvent))
+            {
+                pendingInput = null;
+            }
+
             switch (networkEvent)
             {
                 case ConnectionStateChangedEvent stateChanged:
@@ -62,8 +71,45 @@ try
             lobbyActionTask = null;
         }
 
-        if (lobbyActionTask is null)
+        if (inputTask is { IsCompleted: true })
         {
+            _ = inputTask.Exception;
+            inputTask = null;
+        }
+
+        GameStateDto? currentGameState = gameStateStore.LastGameState;
+        bool isRunningMatch = currentGameState is not null
+            && string.Equals(
+                gameStateStore.RoomStatus,
+                "running",
+                StringComparison.OrdinalIgnoreCase);
+
+        if (lobbyActionTask is null && Raylib.IsKeyPressed(KeyboardKey.L))
+        {
+            pendingInput = null;
+            lobbyActionTask = lobbyController.LeaveRoomAsync();
+        }
+        else if (isRunningMatch)
+        {
+            ClientDirectionalKeys pressedKeys = ReadPressedDirectionalKeys();
+
+            if (ClientInputController.SelectDirection(pressedKeys) is not null)
+            {
+                pendingInput = pressedKeys;
+            }
+
+            if (inputTask is null && pendingInput is ClientDirectionalKeys nextInput)
+            {
+                pendingInput = null;
+                inputTask = inputController.TrySendAsync(
+                    nextInput,
+                    inputCancellation.Token);
+            }
+        }
+        else if (lobbyActionTask is null)
+        {
+            pendingInput = null;
+
             if (Raylib.IsKeyPressed(KeyboardKey.C))
             {
                 lobbyActionTask = lobbyController.CreateRoomAsync();
@@ -84,23 +130,14 @@ try
             {
                 lobbyActionTask = lobbyController.JoinSelectedRoomAsync();
             }
-            else if (Raylib.IsKeyPressed(KeyboardKey.L))
-            {
-                lobbyActionTask = lobbyController.LeaveRoomAsync();
-            }
         }
 
         Raylib.BeginDrawing();
         Raylib.ClearBackground(Color.Black);
-        GameStateDto? currentGameState = gameStateStore.LastGameState;
 
-        if (currentGameState is not null
-            && string.Equals(
-                gameStateStore.RoomStatus,
-                "running",
-                StringComparison.OrdinalIgnoreCase))
+        if (isRunningMatch)
         {
-            gameRenderer.Draw(currentGameState, screenWidth, screenHeight);
+            gameRenderer.Draw(currentGameState!, screenWidth, screenHeight);
         }
         else
         {
@@ -192,12 +229,32 @@ try
 }
 finally
 {
+    inputCancellation.Cancel();
+
+    if (inputTask is not null)
+    {
+        await inputTask;
+    }
+
     await networkClient.DisposeAsync();
     await connectionTask;
     Raylib.CloseWindow();
 }
 
 return 0;
+
+static ClientDirectionalKeys ReadPressedDirectionalKeys()
+{
+    return new ClientDirectionalKeys(
+        W: Raylib.IsKeyPressed(KeyboardKey.W),
+        A: Raylib.IsKeyPressed(KeyboardKey.A),
+        S: Raylib.IsKeyPressed(KeyboardKey.S),
+        D: Raylib.IsKeyPressed(KeyboardKey.D),
+        UpArrow: Raylib.IsKeyPressed(KeyboardKey.Up),
+        LeftArrow: Raylib.IsKeyPressed(KeyboardKey.Left),
+        DownArrow: Raylib.IsKeyPressed(KeyboardKey.Down),
+        RightArrow: Raylib.IsKeyPressed(KeyboardKey.Right));
+}
 
 static async Task ConnectForUiAsync(PacmanNetworkClient networkClient)
 {
