@@ -116,6 +116,31 @@ public sealed class ClientGameStateStore
         }
     }
 
+    public bool HasGameOverReceived
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _gameOverReceived;
+            }
+        }
+    }
+
+    public bool ReturnToLobbyAfterFinishedMatch()
+    {
+        lock (_sync)
+        {
+            if (!_gameOverReceived)
+            {
+                return false;
+            }
+
+            ClearRoom();
+            return true;
+        }
+    }
+
     public bool Apply(PacmanNetworkEvent? networkEvent)
     {
         if (networkEvent is null)

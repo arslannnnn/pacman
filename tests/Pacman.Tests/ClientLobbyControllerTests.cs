@@ -320,6 +320,91 @@ public sealed class ClientLobbyControllerTests
         Assert.DoesNotContain(firstRoom, second.Rooms);
     }
 
+    [Fact]
+    public async Task CanStartSecondMatchOnSameTcpConnectionAfterFinishedRoomRemoval()
+    {
+        using var timeout = CreateTimeout();
+        await using var server = await StartServerAsync(timeout.Token);
+        await using var first = await LobbyClient.ConnectAsync(server, "first", timeout.Token);
+        await using var second = await LobbyClient.ConnectAsync(server, "second", timeout.Token);
+        Guid connectionId = first.Network.ConnectionId!.Value;
+        Guid firstRoomId = await CreateRoomAsync(first, timeout.Token);
+        await RefreshRoomsAsync(second, timeout.Token);
+        Assert.True(await second.Controller.JoinSelectedRoomAsync(timeout.Token));
+        await Task.WhenAll(
+            first.PumpUntilAsync(() => first.Store.RoomStatus == "running", timeout.Token),
+            second.PumpUntilAsync(() => second.Store.RoomStatus == "running", timeout.Token));
+
+        Assert.True(await second.Controller.LeaveRoomAsync(timeout.Token));
+        await Task.WhenAll(
+            first.PumpUntilAsync(() => first.Store.HasGameOverReceived, timeout.Token),
+            second.PumpUntilAsync(() => second.Store.CurrentRoomId is null, timeout.Token));
+        await WaitUntilAsync(
+            () => server.MatchManager.GetRoomSnapshot(firstRoomId) is null,
+            timeout.Token);
+
+        Assert.True(first.Controller.ReturnToLobbyAfterFinishedMatch());
+        Assert.Null(first.Store.CurrentRoomId);
+        Assert.Equal(NetworkConnectionState.Connected, first.Network.State);
+        Assert.Equal(connectionId, first.Network.ConnectionId);
+
+        Guid secondRoomId = await CreateRoomAsync(first, timeout.Token);
+        await RefreshRoomsAsync(second, timeout.Token);
+        Assert.True(await second.Controller.JoinSelectedRoomAsync(timeout.Token));
+        await Task.WhenAll(
+            first.PumpUntilAsync(() => first.Store.RoomStatus == "running", timeout.Token),
+            second.PumpUntilAsync(() => second.Store.RoomStatus == "running", timeout.Token));
+
+        Assert.NotEqual(firstRoomId, secondRoomId);
+        Assert.Equal(secondRoomId, first.Store.CurrentRoomId);
+        Assert.Equal(connectionId, first.Network.ConnectionId);
+    }
+
+    [Fact]
+    public async Task HeartbeatContinuesAfterReturningFromResultScreen()
+    {
+        using var timeout = CreateTimeout();
+        TimeSpan idleTimeout = TimeSpan.FromMilliseconds(250);
+        TimeSpan heartbeatInterval = TimeSpan.FromMilliseconds(40);
+        await using var server = await StartServerAsync(timeout.Token, idleTimeout);
+        await using var first = await LobbyClient.ConnectAsync(
+            server,
+            "heartbeat-first",
+            timeout.Token,
+            heartbeatInterval);
+        await using var second = await LobbyClient.ConnectAsync(
+            server,
+            "heartbeat-second",
+            timeout.Token,
+            heartbeatInterval);
+        Guid connectionId = first.Network.ConnectionId!.Value;
+        await CreateRoomAsync(first, timeout.Token);
+        await RefreshRoomsAsync(second, timeout.Token);
+        Assert.True(await second.Controller.JoinSelectedRoomAsync(timeout.Token));
+        await Task.WhenAll(
+            first.PumpUntilAsync(() => first.Store.RoomStatus == "running", timeout.Token),
+            second.PumpUntilAsync(() => second.Store.RoomStatus == "running", timeout.Token));
+
+        Assert.True(await second.Controller.LeaveRoomAsync(timeout.Token));
+        await Task.WhenAll(
+            first.PumpUntilAsync(() => first.Store.HasGameOverReceived, timeout.Token),
+            second.PumpUntilAsync(() => second.Store.CurrentRoomId is null, timeout.Token));
+        Assert.True(first.Controller.ReturnToLobbyAfterFinishedMatch());
+
+        using (var observationWindow = new PeriodicTimer(idleTimeout * 3))
+        {
+            Assert.True(await observationWindow.WaitForNextTickAsync(timeout.Token));
+        }
+
+        Assert.Equal(NetworkConnectionState.Connected, first.Network.State);
+        Assert.Equal(connectionId, first.Network.ConnectionId);
+        Assert.True(await first.Controller.RefreshRoomsAsync(timeout.Token));
+        await first.PumpUntilAsync(
+            () => first.Controller.PendingAction == LobbyPendingAction.None,
+            timeout.Token);
+        Assert.Equal(NetworkConnectionState.Connected, first.Store.ConnectionState);
+    }
+
     private static async Task<Guid> CreateRoomAsync(
         LobbyClient client,
         CancellationToken cancellationToken)
@@ -345,11 +430,27 @@ public sealed class ClientLobbyControllerTests
     }
 
     private static async Task<PacmanTcpServer> StartServerAsync(
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        TimeSpan? idleTimeout = null)
     {
-        var server = new PacmanTcpServer(IPAddress.Loopback, 0);
+        var server = new PacmanTcpServer(
+            IPAddress.Loopback,
+            0,
+            idleTimeout: idleTimeout);
         await server.StartAsync(cancellationToken);
         return server;
+    }
+
+    private static async Task WaitUntilAsync(
+        Func<bool> condition,
+        CancellationToken cancellationToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(5));
+
+        while (!condition())
+        {
+            await timer.WaitForNextTickAsync(cancellationToken);
+        }
     }
 
     private static PacmanNetworkClient CreateUnconnectedNetworkClient(string name)
@@ -413,12 +514,16 @@ public sealed class ClientLobbyControllerTests
         public static async Task<LobbyClient> ConnectAsync(
             PacmanTcpServer server,
             string name,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            TimeSpan? heartbeatInterval = null)
         {
             var network = new PacmanNetworkClient(new PacmanNetworkClientOptions(
                 server.LocalEndPoint!.Address.ToString(),
                 server.LocalEndPoint.Port,
-                name));
+                name)
+            {
+                HeartbeatInterval = heartbeatInterval ?? TimeSpan.FromSeconds(15),
+            });
             var store = new ClientGameStateStore();
             var controller = new ClientLobbyController(network, store);
             var client = new LobbyClient(network, store, controller);

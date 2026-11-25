@@ -28,6 +28,36 @@ public sealed class GameRenderer
         }
     }
 
+    public void DrawMatchResult(
+        MatchResultViewModel result,
+        int screenWidth,
+        int screenHeight)
+    {
+        DrawCenteredText(result.OutcomeText, 80, 40, Color.RayWhite, screenWidth);
+        DrawCenteredText(result.WinnerText, 145, 24, Color.LightGray, screenWidth);
+        DrawResultPlayer(result.PlayerOne, 210, screenWidth);
+        DrawResultPlayer(result.PlayerTwo, 290, screenWidth);
+        DrawCenteredText(result.ReasonText, 390, 22, Color.LightGray, screenWidth);
+        DrawCenteredText(
+            "ENTER: return to lobby   ESC: exit",
+            screenHeight - 80,
+            20,
+            Color.Yellow,
+            screenWidth);
+    }
+
+    private static void DrawResultPlayer(
+        MatchResultPlayerViewModel player,
+        int y,
+        int screenWidth)
+    {
+        string local = player.IsLocalPlayer ? " (YOU)" : string.Empty;
+        string winner = player.IsWinner ? "  WINNER" : string.Empty;
+        string score = player.Score?.ToString() ?? "--";
+        string text = $"{player.Slot}{local}   Score: {score}{winner}";
+        DrawCenteredText(text, y, 26, ToRaylibColor(player.Color), screenWidth);
+    }
+
     private static void DrawMaze(MazeRenderData renderData)
     {
         foreach (MazeRectangle wall in renderData.Walls)

@@ -101,14 +101,19 @@ public sealed class ClientInputController
             return false;
         }
 
+        Reset();
+
+        return true;
+    }
+
+    public void Reset()
+    {
         lock (_stateSync)
         {
             _observedRoomId = _gameStateStore.CurrentRoomId;
             _lastSentDirection = null;
             _scopeVersion++;
         }
-
-        return true;
     }
 
     public async Task<bool> TrySendAsync(

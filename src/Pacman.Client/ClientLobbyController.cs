@@ -195,6 +195,25 @@ public sealed class ClientLobbyController
         }
     }
 
+    public bool ReturnToLobbyAfterFinishedMatch()
+    {
+        if (!_gameStateStore.ReturnToLobbyAfterFinishedMatch())
+        {
+            return false;
+        }
+
+        lock (_sync)
+        {
+            CompletePendingAction();
+            _rooms = [];
+            _selectedRoomIndex = -1;
+            _lastError = null;
+            _statusMessage = "Returned to lobby. Create or refresh rooms.";
+        }
+
+        return true;
+    }
+
     public bool HandleEvent(PacmanNetworkEvent? networkEvent)
     {
         bool storeApplied = _gameStateStore.Apply(networkEvent);

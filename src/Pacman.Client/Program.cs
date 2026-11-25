@@ -78,13 +78,35 @@ try
         }
 
         GameStateDto? currentGameState = gameStateStore.LastGameState;
+        bool showMatchResult = gameStateStore.HasGameOverReceived;
+        MatchResultViewModel? matchResult = showMatchResult
+            ? MatchResultViewModelBuilder.Build(
+                gameStateStore.Result,
+                currentGameState,
+                gameStateStore.PlayerId)
+            : null;
         bool isRunningMatch = currentGameState is not null
+            && !showMatchResult
+            && gameStateStore.ConnectionState == NetworkConnectionState.Connected
             && string.Equals(
                 gameStateStore.RoomStatus,
                 "running",
                 StringComparison.OrdinalIgnoreCase);
 
-        if (lobbyActionTask is null && Raylib.IsKeyPressed(KeyboardKey.L))
+        if (showMatchResult)
+        {
+            pendingInput = null;
+
+            if (Raylib.IsKeyPressed(KeyboardKey.Enter)
+                && lobbyController.ReturnToLobbyAfterFinishedMatch())
+            {
+                inputController.Reset();
+                showMatchResult = false;
+                matchResult = null;
+                currentGameState = null;
+            }
+        }
+        else if (lobbyActionTask is null && Raylib.IsKeyPressed(KeyboardKey.L))
         {
             pendingInput = null;
             lobbyActionTask = lobbyController.LeaveRoomAsync();
@@ -135,7 +157,11 @@ try
         Raylib.BeginDrawing();
         Raylib.ClearBackground(Color.Black);
 
-        if (isRunningMatch)
+        if (showMatchResult && matchResult is not null)
+        {
+            gameRenderer.DrawMatchResult(matchResult, screenWidth, screenHeight);
+        }
+        else if (isRunningMatch)
         {
             gameRenderer.Draw(
                 currentGameState!,
