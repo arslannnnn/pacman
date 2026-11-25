@@ -195,7 +195,7 @@ try
         }
 
         Raylib.BeginDrawing();
-        Raylib.ClearBackground(Color.Black);
+        Raylib.ClearBackground(UiPalette.Background);
 
         if (showLeaderboard)
         {
@@ -219,15 +219,15 @@ try
         }
         else
         {
-            Raylib.DrawCircle(740, 55, 28, Color.Yellow);
-            Raylib.DrawText("Pac-Man PvP Race", 20, 20, 24, Color.RayWhite);
-            Raylib.DrawText($"Status: {statusText}", 20, 60, 20, Color.RayWhite);
-            Raylib.DrawText($"Server: {networkClient.ServerAddress}", 20, 90, 20, Color.LightGray);
-            Raylib.DrawText($"Player name: {launchOptions.ClientName}", 20, 120, 20, Color.LightGray);
+            Raylib.DrawCircle(740, 55, 28, UiPalette.PlayerOne);
+            Raylib.DrawText("Pac-Man PvP Race", 20, 20, 24, UiPalette.Heading);
+            Raylib.DrawText($"Status: {statusText}", 20, 60, 20, UiPalette.Text);
+            Raylib.DrawText($"Server: {networkClient.ServerAddress}", 20, 90, 20, UiPalette.SecondaryText);
+            Raylib.DrawText($"Player name: {launchOptions.ClientName}", 20, 120, 20, UiPalette.SecondaryText);
 
             if (networkClient.ConnectionId is Guid connectionId)
             {
-                Raylib.DrawText($"Connection ID: {connectionId}", 20, 150, 18, Color.LightGray);
+                Raylib.DrawText($"Connection ID: {connectionId}", 20, 150, 18, UiPalette.SecondaryText);
             }
 
             string lobbyMessage = lobbyController.LastError
@@ -235,39 +235,39 @@ try
 
             if (!string.IsNullOrEmpty(lobbyMessage))
             {
-                Color messageColor = lobbyController.LastError is null ? Color.LightGray : Color.Orange;
+                Color messageColor = lobbyController.LastError is null ? UiPalette.SecondaryText : UiPalette.Error;
                 Raylib.DrawText(lobbyMessage, 20, 180, 18, messageColor);
             }
 
             if (gameStateStore.CurrentRoomId is Guid roomId)
             {
-                Raylib.DrawText($"Current room: {roomId}", 20, 210, 18, Color.LightGray);
+                Raylib.DrawText($"Current room: {roomId}", 20, 210, 18, UiPalette.SecondaryText);
                 Raylib.DrawText(
                     $"Player ID: {gameStateStore.PlayerId?.ToString() ?? "pending"}",
                     20,
                     235,
                     18,
-                    Color.LightGray);
+                    UiPalette.SecondaryText);
                 Raylib.DrawText(
                     $"Room status: {gameStateStore.RoomStatus ?? "unknown"}",
                     20,
                     260,
                     18,
-                    Color.LightGray);
+                    UiPalette.SecondaryText);
                 Raylib.DrawText(
                     $"Snapshot: {gameStateStore.LastSnapshotNumber?.ToString() ?? "none"}",
                     20,
                     285,
                     18,
-                    Color.LightGray);
+                    UiPalette.SecondaryText);
             }
 
-            Raylib.DrawText("Rooms (R to refresh):", 20, 320, 20, Color.RayWhite);
+            Raylib.DrawText("Rooms (R to refresh):", 20, 320, 20, UiPalette.Heading);
             IReadOnlyList<RoomInfoDto> rooms = lobbyController.Rooms;
 
             if (rooms.Count == 0)
             {
-                Raylib.DrawText("No rooms", 35, 350, 18, Color.Gray);
+                Raylib.DrawText("No rooms", 35, 350, 18, UiPalette.MutedText);
             }
             else
             {
@@ -290,7 +290,7 @@ try
                         35,
                         350 + (row * 25),
                         18,
-                        selected ? Color.Yellow : Color.LightGray);
+                        selected ? UiPalette.Highlight : UiPalette.SecondaryText);
                 }
             }
 
@@ -299,7 +299,7 @@ try
                 20,
                 560,
                 14,
-                Color.Gray);
+                UiPalette.MutedText);
         }
 
         Raylib.EndDrawing();

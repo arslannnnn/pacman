@@ -33,16 +33,16 @@ public sealed class GameRenderer
         int screenWidth,
         int screenHeight)
     {
-        DrawCenteredText(result.OutcomeText, 80, 40, Color.RayWhite, screenWidth);
-        DrawCenteredText(result.WinnerText, 145, 24, Color.LightGray, screenWidth);
+        DrawCenteredText(result.OutcomeText, 80, 40, UiPalette.Heading, screenWidth);
+        DrawCenteredText(result.WinnerText, 145, 24, UiPalette.SecondaryText, screenWidth);
         DrawResultPlayer(result.PlayerOne, 210, screenWidth);
         DrawResultPlayer(result.PlayerTwo, 290, screenWidth);
-        DrawCenteredText(result.ReasonText, 390, 22, Color.LightGray, screenWidth);
+        DrawCenteredText(result.ReasonText, 390, 22, UiPalette.SecondaryText, screenWidth);
         DrawCenteredText(
             "ENTER: return to lobby   ESC: exit",
             screenHeight - 80,
             20,
-            Color.Yellow,
+            UiPalette.Highlight,
             screenWidth);
     }
 
@@ -55,7 +55,7 @@ public sealed class GameRenderer
         string winner = player.IsWinner ? "  WINNER" : string.Empty;
         string score = player.Score?.ToString() ?? "--";
         string text = $"{player.Slot}{local}   Score: {score}{winner}";
-        DrawCenteredText(text, y, 26, ToRaylibColor(player.Color), screenWidth);
+        DrawCenteredText(text, y, 26, UiPalette.FromEntityColor(player.Color), screenWidth);
     }
 
     private static void DrawMaze(MazeRenderData renderData)
@@ -67,7 +67,7 @@ public sealed class GameRenderer
             int right = (int)MathF.Ceiling(wall.X + wall.Width);
             int bottom = (int)MathF.Ceiling(wall.Y + wall.Height);
 
-            Raylib.DrawRectangle(left, top, right - left, bottom - top, Color.Blue);
+            Raylib.DrawRectangle(left, top, right - left, bottom - top, UiPalette.Wall);
         }
 
         foreach (MazeCircle pellet in renderData.Pellets)
@@ -76,7 +76,7 @@ public sealed class GameRenderer
                 (int)MathF.Round(pellet.CenterX),
                 (int)MathF.Round(pellet.CenterY),
                 pellet.Radius,
-                Color.Yellow);
+                UiPalette.Pellet);
         }
 
         foreach (GhostRenderData ghost in renderData.Ghosts)
@@ -94,14 +94,14 @@ public sealed class GameRenderer
     {
         DrawHudPlayer(hud.PlayerOne, "P1", 20, alignRight: false, screenWidth);
         DrawHudPlayer(hud.PlayerTwo, "P2", 20, alignRight: true, screenWidth);
-        DrawCenteredText(hud.Status, 8, 18, Color.LightGray, screenWidth);
-        DrawCenteredText(hud.RemainingTime, 32, 24, Color.RayWhite, screenWidth);
+        DrawCenteredText(hud.Status, 8, 18, UiPalette.SecondaryText, screenWidth);
+        DrawCenteredText(hud.RemainingTime, 32, 24, UiPalette.Text, screenWidth);
         Raylib.DrawLine(
             0,
             (int)GameScreenLayout.HudHeight - 1,
             screenWidth,
             (int)GameScreenLayout.HudHeight - 1,
-            Color.DarkGray);
+            UiPalette.Border);
     }
 
     private static void DrawHudPlayer(
@@ -116,7 +116,7 @@ public sealed class GameRenderer
         string score = player.Score?.ToString() ?? "--";
         string lives = player.Lives?.ToString() ?? "--";
         string values = $"Score {score}  Lives {lives}";
-        Color color = ToRaylibColor(player.Color);
+        Color color = UiPalette.FromEntityColor(player.Color);
         int titleX = alignRight
             ? screenWidth - margin - Raylib.MeasureText(title, 18)
             : margin;
@@ -142,7 +142,7 @@ public sealed class GameRenderer
     private static void DrawPlayer(PlayerRenderData player)
     {
         var center = new Vector2(player.Body.CenterX, player.Body.CenterY);
-        Color color = ToRaylibColor(player.Color);
+        Color color = UiPalette.FromEntityColor(player.Color);
 
         if (TryGetFacingAngle(player.Direction, out float facingAngle))
         {
@@ -168,7 +168,7 @@ public sealed class GameRenderer
     private static void DrawGhost(GhostRenderData ghost)
     {
         MazeCircle body = ghost.Body;
-        Color color = ToRaylibColor(ghost.Color);
+        Color color = UiPalette.FromEntityColor(ghost.Color);
         float headCenterY = body.CenterY - (body.Radius * 0.15f);
         float bodyTop = headCenterY;
         float bodyBottom = body.CenterY + (body.Radius * 0.9f);
@@ -202,8 +202,8 @@ public sealed class GameRenderer
         int x = (int)MathF.Round(centerX);
         int y = (int)MathF.Round(centerY);
 
-        Raylib.DrawCircle(x, y, eyeRadius, Color.RayWhite);
-        Raylib.DrawCircle(x, y, pupilRadius, Color.DarkBlue);
+        Raylib.DrawCircle(x, y, eyeRadius, UiPalette.Eye);
+        Raylib.DrawCircle(x, y, pupilRadius, UiPalette.Pupil);
     }
 
     private static bool TryGetFacingAngle(string? direction, out float angle)
@@ -218,18 +218,5 @@ public sealed class GameRenderer
         };
 
         return direction is "right" or "down" or "left" or "up";
-    }
-
-    private static Color ToRaylibColor(GameEntityColor color)
-    {
-        return color switch
-        {
-            GameEntityColor.PlayerOneYellow => Color.Yellow,
-            GameEntityColor.PlayerTwoSkyBlue => Color.SkyBlue,
-            GameEntityColor.GhostRed => Color.Red,
-            GameEntityColor.GhostPink => Color.Pink,
-            GameEntityColor.GhostOrange => Color.Orange,
-            _ => Color.RayWhite,
-        };
     }
 }

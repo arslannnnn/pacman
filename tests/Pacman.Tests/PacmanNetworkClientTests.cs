@@ -106,7 +106,11 @@ public sealed class PacmanNetworkClientTests
 
         await using var client = CreateClient(unavailableEndPoint, "Unavailable");
 
-        await Assert.ThrowsAsync<SocketException>(() => client.ConnectAsync(timeout.Token));
+        // A closed loopback port can hit ConnectTimeout before Windows reports
+        // connection refusal. Both paths must publish the same safe UI error.
+        Exception? exception = await Record.ExceptionAsync(() => client.ConnectAsync(timeout.Token));
+        Assert.True(exception is SocketException or TimeoutException,
+            $"Expected connection refusal or timeout, got {exception?.GetType().Name ?? "no exception"}.");
 
         Assert.Equal(NetworkConnectionState.ConnectionError, client.State);
         ConnectionStateChangedEvent error = await WaitForEventAsync<ConnectionStateChangedEvent>(

@@ -1,0 +1,39 @@
+using Raylib_cs;
+
+namespace Pacman.Client;
+
+/// <summary>Shared UI colors. Accessing the palette does not initialize Raylib.</summary>
+public static class UiPalette
+{
+    public static readonly Color Background = Color.Black;
+    public static readonly Color Text = Color.RayWhite;
+    public static readonly Color SecondaryText = Color.LightGray;
+    public static readonly Color MutedText = Color.Gray;
+    public static readonly Color Heading = Color.RayWhite;
+    public static readonly Color AccentHeading = Color.Yellow;
+    public static readonly Color Error = Color.Orange;
+    public static readonly Color Highlight = Color.Yellow;
+    public static readonly Color Border = Color.DarkGray;
+    public static readonly Color PlayerOne = Color.Yellow;
+    public static readonly Color PlayerTwo = Color.SkyBlue;
+    public static readonly Color GhostRed = Color.Red;
+    public static readonly Color GhostPink = Color.Pink;
+    public static readonly Color GhostOrange = Color.Orange;
+    public static readonly Color Wall = Color.Blue;
+    public static readonly Color Pellet = Color.Yellow;
+    public static readonly Color Eye = Color.RayWhite;
+    public static readonly Color Pupil = Color.DarkBlue;
+    public static readonly Color Win = Color.Green;
+    public static readonly Color Loss = Color.Red;
+    public static readonly Color Draw = Color.Yellow;
+
+    public static Color FromEntityColor(GameEntityColor color) => color switch
+    {
+        GameEntityColor.PlayerOneYellow => PlayerOne,
+        GameEntityColor.PlayerTwoSkyBlue => PlayerTwo,
+        GameEntityColor.GhostRed => GhostRed,
+        GameEntityColor.GhostPink => GhostPink,
+        GameEntityColor.GhostOrange => GhostOrange,
+        _ => Text,
+    };
+}

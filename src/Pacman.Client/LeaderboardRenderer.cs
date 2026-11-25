@@ -8,13 +8,13 @@ public sealed class LeaderboardRenderer
     {
         ArgumentNullException.ThrowIfNull(model);
 
-        DrawCenteredText("TOP SCORES", 35, 36, Color.Yellow, screenWidth);
+        DrawCenteredText("TOP SCORES", 35, 36, UiPalette.AccentHeading, screenWidth);
 
         if (model.Message is not null)
         {
             Color messageColor = model.State == ClientLeaderboardState.Error
-                ? Color.Orange
-                : Color.LightGray;
+                ? UiPalette.Error
+                : UiPalette.SecondaryText;
             DrawCenteredText(model.Message, 260, 24, messageColor, screenWidth);
         }
         else
@@ -26,7 +26,7 @@ public sealed class LeaderboardRenderer
             "R: refresh   ESC/BACKSPACE: lobby",
             screenHeight - 45,
             18,
-            Color.Gray,
+            UiPalette.MutedText,
             screenWidth);
     }
 
@@ -36,11 +36,11 @@ public sealed class LeaderboardRenderer
         const int firstRowY = 128;
         const int rowHeight = 38;
 
-        Raylib.DrawText("#", 25, headerY, 18, Color.Gray);
-        Raylib.DrawText("PLAYER", 70, headerY, 18, Color.Gray);
-        Raylib.DrawText("SCORE", 390, headerY, 18, Color.Gray);
-        Raylib.DrawText("RESULT", 500, headerY, 18, Color.Gray);
-        Raylib.DrawText("DATE (UTC)", 635, headerY, 18, Color.Gray);
+        Raylib.DrawText("#", 25, headerY, 18, UiPalette.MutedText);
+        Raylib.DrawText("PLAYER", 70, headerY, 18, UiPalette.MutedText);
+        Raylib.DrawText("SCORE", 390, headerY, 18, UiPalette.MutedText);
+        Raylib.DrawText("RESULT", 500, headerY, 18, UiPalette.MutedText);
+        Raylib.DrawText("DATE (UTC)", 635, headerY, 18, UiPalette.MutedText);
 
         for (int index = 0; index < rows.Count; index++)
         {
@@ -48,17 +48,17 @@ public sealed class LeaderboardRenderer
             int y = firstRowY + (index * rowHeight);
             Color resultColor = row.Result switch
             {
-                "WIN" => Color.Green,
-                "LOSS" => Color.Red,
-                "DRAW" => Color.Yellow,
-                _ => Color.LightGray,
+                "WIN" => UiPalette.Win,
+                "LOSS" => UiPalette.Loss,
+                "DRAW" => UiPalette.Draw,
+                _ => UiPalette.SecondaryText,
             };
 
-            Raylib.DrawText(row.Rank, 25, y, 18, Color.RayWhite);
-            Raylib.DrawText(row.PlayerName, 70, y, 18, Color.RayWhite);
-            Raylib.DrawText(row.Score, 390, y, 18, Color.RayWhite);
+            Raylib.DrawText(row.Rank, 25, y, 18, UiPalette.Text);
+            Raylib.DrawText(row.PlayerName, 70, y, 18, UiPalette.Text);
+            Raylib.DrawText(row.Score, 390, y, 18, UiPalette.Text);
             Raylib.DrawText(row.Result, 500, y, 18, resultColor);
-            Raylib.DrawText(row.FinishedAtUtc, 635, y, 16, Color.LightGray);
+            Raylib.DrawText(row.FinishedAtUtc, 635, y, 16, UiPalette.SecondaryText);
         }
     }
 
