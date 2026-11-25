@@ -6,22 +6,30 @@ namespace Pacman.Client;
 
 public sealed class GameRenderer
 {
-    private const float LeftMargin = 30f;
-    private const float TopMargin = 70f;
-    private const float RightMargin = 30f;
-    private const float BottomMargin = 30f;
-
-    public void Draw(GameStateDto state, int screenWidth, int screenHeight)
+    public void Draw(
+        GameStateDto state,
+        Guid? localPlayerId,
+        int screenWidth,
+        int screenHeight)
     {
         MazeRenderData? renderData = MazeLayoutCalculator.Prepare(
             state,
-            CreateViewport(screenWidth, screenHeight));
+            GameScreenLayout.CreateMazeViewport(screenWidth, screenHeight));
+        HudViewModel? hud = HudViewModelBuilder.Build(state, localPlayerId);
 
-        if (renderData is null)
+        if (renderData is not null)
         {
-            return;
+            DrawMaze(renderData);
         }
 
+        if (hud is not null)
+        {
+            DrawHud(hud, screenWidth);
+        }
+    }
+
+    private static void DrawMaze(MazeRenderData renderData)
+    {
         foreach (MazeRectangle wall in renderData.Walls)
         {
             int left = (int)MathF.Floor(wall.X);
@@ -50,6 +58,55 @@ public sealed class GameRenderer
         {
             DrawPlayer(player);
         }
+    }
+
+    private static void DrawHud(HudViewModel hud, int screenWidth)
+    {
+        DrawHudPlayer(hud.PlayerOne, "P1", 20, alignRight: false, screenWidth);
+        DrawHudPlayer(hud.PlayerTwo, "P2", 20, alignRight: true, screenWidth);
+        DrawCenteredText(hud.Status, 8, 18, Color.LightGray, screenWidth);
+        DrawCenteredText(hud.RemainingTime, 32, 24, Color.RayWhite, screenWidth);
+        Raylib.DrawLine(
+            0,
+            (int)GameScreenLayout.HudHeight - 1,
+            screenWidth,
+            (int)GameScreenLayout.HudHeight - 1,
+            Color.DarkGray);
+    }
+
+    private static void DrawHudPlayer(
+        HudPlayerViewModel player,
+        string slot,
+        int margin,
+        bool alignRight,
+        int screenWidth)
+    {
+        string ownMarker = player.IsLocalPlayer ? " (YOU)" : string.Empty;
+        string title = $"{slot}{ownMarker}";
+        string score = player.Score?.ToString() ?? "--";
+        string lives = player.Lives?.ToString() ?? "--";
+        string values = $"Score {score}  Lives {lives}";
+        Color color = ToRaylibColor(player.Color);
+        int titleX = alignRight
+            ? screenWidth - margin - Raylib.MeasureText(title, 18)
+            : margin;
+        int valuesX = alignRight
+            ? screenWidth - margin - Raylib.MeasureText(values, 18)
+            : margin;
+
+        Raylib.DrawText(title, titleX, 8, 18, color);
+        Raylib.DrawText(values, valuesX, 36, 18, color);
+    }
+
+    private static void DrawCenteredText(
+        string text,
+        int y,
+        int fontSize,
+        Color color,
+        int screenWidth)
+    {
+        int x = (screenWidth - Raylib.MeasureText(text, fontSize)) / 2;
+        Raylib.DrawText(text, x, y, fontSize, color);
     }
 
     private static void DrawPlayer(PlayerRenderData player)
@@ -144,14 +201,5 @@ public sealed class GameRenderer
             GameEntityColor.GhostOrange => Color.Orange,
             _ => Color.RayWhite,
         };
-    }
-
-    private static MazeViewport CreateViewport(int screenWidth, int screenHeight)
-    {
-        return new MazeViewport(
-            LeftMargin,
-            TopMargin,
-            Math.Max(0, screenWidth - LeftMargin - RightMargin),
-            Math.Max(0, screenHeight - TopMargin - BottomMargin));
     }
 }

@@ -137,7 +137,11 @@ try
 
         if (isRunningMatch)
         {
-            gameRenderer.Draw(currentGameState!, screenWidth, screenHeight);
+            gameRenderer.Draw(
+                currentGameState!,
+                gameStateStore.PlayerId,
+                screenWidth,
+                screenHeight);
         }
         else
         {

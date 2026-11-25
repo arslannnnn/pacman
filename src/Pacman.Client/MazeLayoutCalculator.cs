@@ -158,20 +158,7 @@ public static class MazeLayoutCalculator
         NetworkPlayerDto[] players,
         MazeLayout layout)
     {
-        Dictionary<Guid, GameEntityColor> colors = players
-            .Where(player => player is not null && player.PlayerId != Guid.Empty)
-            .Select(player => player.PlayerId)
-            .Distinct()
-            .Order()
-            .Take(2)
-            .Select((playerId, index) => new
-            {
-                PlayerId = playerId,
-                Color = index == 0
-                    ? GameEntityColor.PlayerOneYellow
-                    : GameEntityColor.PlayerTwoSkyBlue,
-            })
-            .ToDictionary(item => item.PlayerId, item => item.Color);
+        Dictionary<Guid, GameEntityColor> colors = PlayerColorAssignment.Create(players);
 
         return players
             .Where(player => player is not null
