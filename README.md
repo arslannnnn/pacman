@@ -138,3 +138,4 @@ dotnet run --project src/Pacman.Client -- --name PlayerTwo
 - `docs/game-rules.md` — карта, игровой цикл, конфликты, очки и завершение матча.
 - `docs/match-lifecycle.md` — комнаты, команды, синхронизация и жизненный цикл матчей.
 - `docs/top-scores.md` — SQLite-схема, сохранение и чтение Top-Scores.
+- `docs/end-to-end-testing.md` — полный автоматизированный сетевой цикл и ручной GUI-чек-лист.
