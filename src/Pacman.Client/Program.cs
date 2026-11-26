@@ -28,29 +28,36 @@ await using var networkClient = new PacmanNetworkClient(new PacmanNetworkClientO
 var gameStateStore = new ClientGameStateStore();
 var lobbyController = new ClientLobbyController(networkClient, gameStateStore);
 var inputController = new ClientInputController(networkClient, gameStateStore);
+var leaderboardController = new ClientLeaderboardController(networkClient);
 var gameRenderer = new GameRenderer();
+var leaderboardRenderer = new LeaderboardRenderer();
 Task connectionTask = ConnectForUiAsync(networkClient);
 Task<bool>? lobbyActionTask = null;
 Task<bool>? inputTask = null;
+Task<bool>? leaderboardActionTask = null;
 ClientDirectionalKeys? pendingInput = null;
 using var inputCancellation = new CancellationTokenSource();
 string statusText = "Connecting";
+bool showLeaderboard = false;
+bool closeRequested = false;
 
 Raylib.InitWindow(
     screenWidth,
     screenHeight,
     $"Pac-Man PvP Race — {launchOptions.ClientName}");
+Raylib.SetExitKey(KeyboardKey.Null);
 Raylib.SetTargetFPS(60);
 
 try
 {
-    while (!Raylib.WindowShouldClose())
+    while (!closeRequested && !Raylib.WindowShouldClose())
     {
         statusText = ToDisplayText(networkClient.State);
 
         while (networkClient.TryReadEvent(out PacmanNetworkEvent? networkEvent))
         {
             lobbyController.HandleEvent(networkEvent);
+            leaderboardController.HandleEvent(networkEvent);
 
             if (inputController.HandleEvent(networkEvent))
             {
@@ -77,6 +84,12 @@ try
             inputTask = null;
         }
 
+        if (leaderboardActionTask is { IsCompleted: true })
+        {
+            _ = leaderboardActionTask.Exception;
+            leaderboardActionTask = null;
+        }
+
         GameStateDto? currentGameState = gameStateStore.LastGameState;
         bool showMatchResult = gameStateStore.HasGameOverReceived;
         MatchResultViewModel? matchResult = showMatchResult
@@ -93,7 +106,27 @@ try
                 "running",
                 StringComparison.OrdinalIgnoreCase);
 
-        if (showMatchResult)
+        bool escapePressed = Raylib.IsKeyPressed(KeyboardKey.Escape);
+
+        if (showLeaderboard)
+        {
+            pendingInput = null;
+
+            if (escapePressed || Raylib.IsKeyPressed(KeyboardKey.Backspace))
+            {
+                showLeaderboard = false;
+            }
+            else if (leaderboardActionTask is null
+                && Raylib.IsKeyPressed(KeyboardKey.R))
+            {
+                leaderboardActionTask = leaderboardController.RequestTopAsync();
+            }
+        }
+        else if (escapePressed)
+        {
+            closeRequested = true;
+        }
+        else if (showMatchResult)
         {
             pendingInput = null;
 
@@ -132,7 +165,14 @@ try
         {
             pendingInput = null;
 
-            if (Raylib.IsKeyPressed(KeyboardKey.C))
+            if (gameStateStore.CurrentRoomId is null
+                && lobbyController.PendingAction == LobbyPendingAction.None
+                && Raylib.IsKeyPressed(KeyboardKey.T))
+            {
+                showLeaderboard = true;
+                leaderboardActionTask = leaderboardController.RequestTopAsync();
+            }
+            else if (Raylib.IsKeyPressed(KeyboardKey.C))
             {
                 lobbyActionTask = lobbyController.CreateRoomAsync();
             }
@@ -157,7 +197,15 @@ try
         Raylib.BeginDrawing();
         Raylib.ClearBackground(Color.Black);
 
-        if (showMatchResult && matchResult is not null)
+        if (showLeaderboard)
+        {
+            LeaderboardViewModel leaderboard = LeaderboardViewModelBuilder.Build(
+                leaderboardController.State,
+                leaderboardController.Entries,
+                leaderboardController.LastError);
+            leaderboardRenderer.Draw(leaderboard, screenWidth, screenHeight);
+        }
+        else if (showMatchResult && matchResult is not null)
         {
             gameRenderer.DrawMatchResult(matchResult, screenWidth, screenHeight);
         }
@@ -247,10 +295,10 @@ try
             }
 
             Raylib.DrawText(
-                "C Create | R Refresh | Up/Down Select | Enter Join | L Leave | Esc Exit",
+                "C Create | R Refresh | T Top-Scores | Up/Down | Enter Join | L Leave | Esc Exit",
                 20,
                 560,
-                16,
+                14,
                 Color.Gray);
         }
 

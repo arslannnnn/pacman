@@ -38,10 +38,11 @@ ProtocolMessage / состояние соединения
    ├─ bounded critical-event FIFO
    └─ latest game_state slot
           ↓ TryReadEvent
-ClientLobbyController
-   ├─ применяет события → ClientGameStateStore
-   └─ предоставляет lobby view
-          ↓                    ↓ read-only GameStateDto
+   ┌──────┴──────────────────────────┐
+ClientLobbyController     ClientLeaderboardController
+   ├─ события → ClientGameStateStore   ├─ get_leaderboard(limit=10)
+   └─ lobby view                       └─ LeaderboardEntryDto[]
+          ↓                    ↓ read-only DTO
                      Raylib main loop
                        ├─ running → GameRenderer
                        │             ├─ MazeLayoutCalculator → maze + characters
@@ -49,6 +50,9 @@ ClientLobbyController
                        ├─ game_over → MatchResultViewModelBuilder
                        │                ↓
                        │             result screen
+                       ├─ T → LeaderboardViewModelBuilder
+                       │        ↓ LeaderboardRenderer
+                       │     Top-Scores screen
                        └─ key press → ClientInputController
                                         ↓ PlayerInputMessage
                                  PacmanNetworkClient.SendAsync
@@ -63,6 +67,10 @@ Heartbeat использует `PeriodicTimer` с настраиваемым и�
 `ClientGameStateStore` не зависит от Raylib и применяет только DTO из `Pacman.Shared`. Он хранит текущие RoomId и PlayerId, статус, последний серверный снимок и финальный результат. Снимки другой комнаты, меньшие и повторные `snapshotNumber` игнорируются. `game_over` может терминально уточнить обычный снимок с тем же номером, после чего результат остаётся неизменным до `room_left` или перехода в другую комнату. Массивы DTO копируются при записи и чтении, но их значения не вычисляются и не интерполируются клиентом.
 
 `ClientLobbyController` также не зависит от Raylib. Он отправляет существующие `create_room`, `list_rooms`, `join_room` и `leave_room` через единственный `PacmanNetworkClient`, хранит последнюю `room_list` и полный RoomId выбранной комнаты. Одновременно допускается максимум одно ожидающее lobby-действие. Create завершается после последовательности `room_created → room_joined`, refresh — после `room_list`, join — после совпадающего `room_joined`, leave — после `room_left`; серверный `error` или disconnect снимает ожидание и сохраняет понятное сообщение.
+
+`ClientLeaderboardController` также не зависит от Raylib и использует тот же `PacmanNetworkClient`. Он отправляет существующий `GetLeaderboardMessage(limit: 10)`, блокирует повтор до ответа и хранит копии записей вместе с состоянием `Loading`, `Ready` или `Error`. `LeaderboardMessage` принимается только для ожидающего запроса, порядок и одинаковые имена сохраняются без клиентской сортировки или объединения. `leaderboard_unavailable`, ошибка отправки и disconnect превращаются в безопасное сообщение; пустой массив является успешным `Ready`.
+
+`LeaderboardViewModelBuilder` ограничивает только представление десятью строками, форматирует UTC-дату и обрезает длинное имя для таблицы, не меняя сохранённый DTO. `LeaderboardRenderer` рисует таблицу стандартным шрифтом Raylib. Флаг открытого экрана принадлежит `Program.cs`: `T` открывает его только из лобби, `R` обновляет, а `Esc`/`Backspace` возвращает назад. Поэтому поздний сетевой ответ может обновить контроллер после закрытия, но не меняет навигацию. Клиент не ссылается на SQLite и не вычисляет рейтинг.
 
 Raylib-цикл только сопоставляет клавиши с методами контроллера, передаёт ему сетевые события и рисует read-only состояние. Переход Waiting → Running определяется исключительно `room_state` или `game_state` сервера. Коалесцированный снимок может прийти сразу после критического `room_joined`: FIFO критических событий читается раньше snapshot-ячейки, поэтому PlayerId и RoomId устанавливаются до применения игрового состояния.
 
@@ -129,4 +137,4 @@ Waiting-комнаты не продвигают время, Finished-комна
 
 ## Дальнейшие этапы
 
-Транспорт, игровой движок, комнаты, серверная TCP-интеграция матча, SQLite Top-Scores, подключение, heartbeat, клиентское хранение снимков, графическое лобби, отрисовка, серверный игровой ввод, HUD и экран результатов реализованы. Top-Scores GUI остаётся отдельным следующим этапом.
+Транспорт, игровой движок, комнаты, серверная TCP-интеграция матча, SQLite Top-Scores, подключение, heartbeat, клиентское хранение снимков, графическое лобби, отрисовка, серверный игровой ввод, HUD, экран результатов и Top-Scores GUI реализованы.

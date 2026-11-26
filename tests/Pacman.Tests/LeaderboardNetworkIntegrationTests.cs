@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using Microsoft.Data.Sqlite;
+using Pacman.Client;
 using Pacman.GameLogic;
 using Pacman.Server;
 using Pacman.Shared;
@@ -12,6 +13,74 @@ public sealed class LeaderboardNetworkIntegrationTests
 {
     private static readonly DateTimeOffset BaseTime =
         new(2026, 2, 3, 12, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    public async Task ClientControllerReceivesLeaderboardFromRealSocketServer()
+    {
+        using var timeout = CreateTimeout();
+        using var database = await TestDatabase.CreateAsync();
+        await database.InsertAsync("Controller player", 321, "win", BaseTime);
+        await using var server = await StartServerAsync(database, cancellationToken: timeout.Token);
+        await using var network = CreatePacmanNetworkClient(server, "controller-reader");
+        var controller = new ClientLeaderboardController(network);
+        await network.ConnectAsync(timeout.Token);
+
+        Assert.True(await controller.RequestTopAsync(timeout.Token));
+        await PumpControllerUntilAsync(
+            network,
+            controller,
+            () => controller.State == ClientLeaderboardState.Ready,
+            timeout.Token);
+
+        LeaderboardEntryDto entry = Assert.Single(controller.Entries);
+        Assert.Equal("Controller player", entry.PlayerName);
+        Assert.Equal(321, entry.Score);
+    }
+
+    [Fact]
+    public async Task ClientControllerRefreshShowsNewlyFinishedMatch()
+    {
+        using var timeout = CreateTimeout();
+        using var database = await TestDatabase.CreateAsync();
+        var manager = new MatchManager(engineOptions: new GameEngineOptions
+        {
+            MatchDuration = TimeSpan.FromMilliseconds(100),
+        });
+        await using var server = await StartServerAsync(database, manager, timeout.Token);
+        await using var reader = CreatePacmanNetworkClient(server, "leaderboard-reader");
+        var controller = new ClientLeaderboardController(reader);
+        await reader.ConnectAsync(timeout.Token);
+        Assert.True(await controller.RequestTopAsync(timeout.Token));
+        await PumpControllerUntilAsync(
+            reader,
+            controller,
+            () => controller.State == ClientLeaderboardState.Ready,
+            timeout.Token);
+        Assert.Empty(controller.Entries);
+
+        await using var first = await ConnectAsync(server, "Alice", timeout.Token);
+        await using var second = await ConnectAsync(server, "Bob", timeout.Token);
+        (RoomCreatedMessage room, _) = await CreateRoomAsync(first, timeout.Token);
+        await JoinRoomAsync(second, room.RoomId, timeout.Token);
+        await first.ReceiveUntilAsync<GameOverMessage>(
+            message => message.State.RoomId == room.RoomId,
+            timeout.Token);
+        await WaitUntilAsync(
+            async () => (await database.Leaderboard.GetTopAsync()).Count == 2,
+            timeout.Token);
+
+        Assert.True(await controller.RequestTopAsync(timeout.Token));
+        await PumpControllerUntilAsync(
+            reader,
+            controller,
+            () => controller.State == ClientLeaderboardState.Ready,
+            timeout.Token);
+
+        Assert.Equal(2, controller.Entries.Count);
+        Assert.Equal(
+            ["Alice", "Bob"],
+            controller.Entries.Select(entry => entry.PlayerName).Order());
+    }
 
     [Fact]
     public async Task RequestWithoutLimitReturnsAtMostTenEntries()
@@ -403,6 +472,38 @@ public sealed class LeaderboardNetworkIntegrationTests
             server.LocalEndPoint!,
             name,
             cancellationToken);
+    }
+
+    private static PacmanNetworkClient CreatePacmanNetworkClient(
+        PacmanTcpServer server,
+        string name)
+    {
+        return new PacmanNetworkClient(new PacmanNetworkClientOptions(
+            server.LocalEndPoint!.Address.ToString(),
+            server.LocalEndPoint.Port,
+            name));
+    }
+
+    private static async Task PumpControllerUntilAsync(
+        PacmanNetworkClient network,
+        ClientLeaderboardController controller,
+        Func<bool> condition,
+        CancellationToken cancellationToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(5));
+
+        while (!condition())
+        {
+            while (network.TryReadEvent(out PacmanNetworkEvent? networkEvent))
+            {
+                controller.HandleEvent(networkEvent);
+            }
+
+            if (!condition())
+            {
+                await timer.WaitForNextTickAsync(cancellationToken);
+            }
+        }
     }
 
     private static async Task<(RoomCreatedMessage Created, RoomJoinedMessage Joined)> CreateRoomAsync(

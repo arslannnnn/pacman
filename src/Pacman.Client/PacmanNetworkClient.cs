@@ -4,7 +4,10 @@ using Pacman.Shared;
 
 namespace Pacman.Client;
 
-public sealed class PacmanNetworkClient : IClientInputSender, IAsyncDisposable
+public sealed class PacmanNetworkClient :
+    IClientInputSender,
+    IClientLeaderboardSender,
+    IAsyncDisposable
 {
     private readonly PacmanNetworkClientOptions _options;
     private readonly Channel<PacmanNetworkEvent> _criticalEvents;
