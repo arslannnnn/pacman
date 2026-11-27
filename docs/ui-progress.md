@@ -25,3 +25,24 @@ harness outside the repository. No generated files or local database are committ
 Limitations: fixture render checks do not replace a complete manual two-player
 input walkthrough or DPI/scaling testing. Network lifecycle is covered by the
 existing integration suite. Typography, buttons and future UI stages are separate.
+
+## UI-02 — Shared typography, text layout and spacing
+
+Completed on 2026-11-30. Added `UiStyle` for the built-in font size hierarchy,
+margins and line spacing, and `UiText` for consistent drawing across the lobby,
+HUD, results and leaderboard. Removed duplicate centering implementations.
+Page titles use 32px, headings 24px, body 20px, small text 18px and captions
+16px. Lobby keyboard instructions now occupy two readable lines. Long text
+is fitted with ellipses; leaderboard names/scores are bounded by their columns.
+`UiTextLayout` performs width-based fitting without graphics dependencies and
+preserves complete Unicode text elements during truncation.
+
+Added 13 headless cases for exact fit, truncation, insufficient/zero/negative
+width, empty strings, combining accents, surrogate pairs, variable glyph widths
+and centering. Restore succeeded; build had zero warnings/errors; full suite
+passed twice at 377/377. `git diff --check` passed. Fixture renders at 800×600
+were generated using the actual renderers; result and leaderboard typography
+were visually inspected. Geometry of the maze and keyboard behavior are unchanged.
+
+Limitations: the built-in Raylib font still determines supported glyphs. This
+stage does not add a Unicode font or implement window resizing/DPI adaptation.

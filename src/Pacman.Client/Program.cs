@@ -219,15 +219,18 @@ try
         }
         else
         {
+            const int statusY = UiStyle.Margin + UiStyle.TitleSize + UiStyle.SmallGap;
+            const int roomsTitleY = 320;
+            const int firstRoomY = roomsTitleY + UiStyle.HeadingSize + UiStyle.Gap;
             Raylib.DrawCircle(740, 55, 28, UiPalette.PlayerOne);
-            Raylib.DrawText("Pac-Man PvP Race", 20, 20, 24, UiPalette.Heading);
-            Raylib.DrawText($"Status: {statusText}", 20, 60, 20, UiPalette.Text);
-            Raylib.DrawText($"Server: {networkClient.ServerAddress}", 20, 90, 20, UiPalette.SecondaryText);
-            Raylib.DrawText($"Player name: {launchOptions.ClientName}", 20, 120, 20, UiPalette.SecondaryText);
+            UiText.Draw("Pac-Man PvP Race", UiStyle.Margin, UiStyle.Margin, UiStyle.TitleSize, UiPalette.Heading);
+            UiText.Draw($"Status: {statusText}", UiStyle.Margin, statusY, UiStyle.BodySize, UiPalette.Text);
+            UiText.Draw($"Server: {networkClient.ServerAddress}", UiStyle.Margin, statusY + UiStyle.LineHeight, UiStyle.BodySize, UiPalette.SecondaryText);
+            UiText.Draw($"Player name: {launchOptions.ClientName}", UiStyle.Margin, statusY + 2 * UiStyle.LineHeight, UiStyle.BodySize, UiPalette.SecondaryText);
 
             if (networkClient.ConnectionId is Guid connectionId)
             {
-                Raylib.DrawText($"Connection ID: {connectionId}", 20, 150, 18, UiPalette.SecondaryText);
+                UiText.Draw($"Connection ID: {connectionId}", UiStyle.Margin, statusY + 3 * UiStyle.LineHeight, UiStyle.SmallSize, UiPalette.SecondaryText);
             }
 
             string lobbyMessage = lobbyController.LastError
@@ -236,38 +239,38 @@ try
             if (!string.IsNullOrEmpty(lobbyMessage))
             {
                 Color messageColor = lobbyController.LastError is null ? UiPalette.SecondaryText : UiPalette.Error;
-                Raylib.DrawText(lobbyMessage, 20, 180, 18, messageColor);
+                UiText.Draw(lobbyMessage, UiStyle.Margin, statusY + 4 * UiStyle.LineHeight, UiStyle.SmallSize, messageColor);
             }
 
             if (gameStateStore.CurrentRoomId is Guid roomId)
             {
-                Raylib.DrawText($"Current room: {roomId}", 20, 210, 18, UiPalette.SecondaryText);
-                Raylib.DrawText(
+                UiText.Draw($"Current room: {roomId}", UiStyle.Margin, statusY + 5 * UiStyle.LineHeight, UiStyle.SmallSize, UiPalette.SecondaryText);
+                UiText.Draw(
                     $"Player ID: {gameStateStore.PlayerId?.ToString() ?? "pending"}",
-                    20,
+                    UiStyle.Margin,
                     235,
-                    18,
+                    UiStyle.SmallSize,
                     UiPalette.SecondaryText);
-                Raylib.DrawText(
+                UiText.Draw(
                     $"Room status: {gameStateStore.RoomStatus ?? "unknown"}",
-                    20,
+                    UiStyle.Margin,
                     260,
-                    18,
+                    UiStyle.SmallSize,
                     UiPalette.SecondaryText);
-                Raylib.DrawText(
+                UiText.Draw(
                     $"Snapshot: {gameStateStore.LastSnapshotNumber?.ToString() ?? "none"}",
-                    20,
+                    UiStyle.Margin,
                     285,
-                    18,
+                    UiStyle.SmallSize,
                     UiPalette.SecondaryText);
             }
 
-            Raylib.DrawText("Rooms (R to refresh):", 20, 320, 20, UiPalette.Heading);
+            UiText.Draw("Rooms (R to refresh):", UiStyle.Margin, roomsTitleY, UiStyle.HeadingSize, UiPalette.Heading);
             IReadOnlyList<RoomInfoDto> rooms = lobbyController.Rooms;
 
             if (rooms.Count == 0)
             {
-                Raylib.DrawText("No rooms", 35, 350, 18, UiPalette.MutedText);
+                UiText.Draw("No rooms", UiStyle.Margin + UiStyle.Gap, firstRoomY, UiStyle.SmallSize, UiPalette.MutedText);
             }
             else
             {
@@ -285,20 +288,26 @@ try
                     string shortRoomId = room.RoomId.ToString("N")[..8];
                     string roomText = $"{shortRoomId}  {room.Status}  "
                         + $"{room.ParticipantCount}/{room.Capacity}";
-                    Raylib.DrawText(
+                    UiText.Draw(
                         selected ? $"> {roomText}" : $"  {roomText}",
-                        35,
-                        350 + (row * 25),
-                        18,
+                        UiStyle.Margin + UiStyle.Gap,
+                        firstRoomY + (row * UiStyle.CompactLineHeight),
+                        UiStyle.SmallSize,
                         selected ? UiPalette.Highlight : UiPalette.SecondaryText);
                 }
             }
 
-            Raylib.DrawText(
-                "C Create | R Refresh | T Top-Scores | Up/Down | Enter Join | L Leave | Esc Exit",
-                20,
-                560,
-                14,
+            UiText.Draw(
+                "C Create | R Refresh | T Top-Scores | Up/Down Select",
+                UiStyle.Margin,
+                screenHeight - UiStyle.Margin - 2 * UiStyle.CaptionSize - UiStyle.SmallGap,
+                UiStyle.CaptionSize,
+                UiPalette.MutedText);
+            UiText.Draw(
+                "Enter Join | L Leave | Esc Exit",
+                UiStyle.Margin,
+                screenHeight - UiStyle.Margin - UiStyle.CaptionSize,
+                UiStyle.CaptionSize,
                 UiPalette.MutedText);
         }
 

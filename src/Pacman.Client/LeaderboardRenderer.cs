@@ -8,24 +8,24 @@ public sealed class LeaderboardRenderer
     {
         ArgumentNullException.ThrowIfNull(model);
 
-        DrawCenteredText("TOP SCORES", 35, 36, UiPalette.AccentHeading, screenWidth);
+        UiText.DrawCentered("TOP SCORES", UiStyle.Margin, UiStyle.TitleSize, UiPalette.AccentHeading, screenWidth);
 
         if (model.Message is not null)
         {
             Color messageColor = model.State == ClientLeaderboardState.Error
                 ? UiPalette.Error
                 : UiPalette.SecondaryText;
-            DrawCenteredText(model.Message, 260, 24, messageColor, screenWidth);
+            UiText.DrawCentered(model.Message, 260, UiStyle.HeadingSize, messageColor, screenWidth);
         }
         else
         {
             DrawTable(model.Rows);
         }
 
-        DrawCenteredText(
+        UiText.DrawCentered(
             "R: refresh   ESC/BACKSPACE: lobby",
-            screenHeight - 45,
-            18,
+            screenHeight - UiStyle.Margin - UiStyle.SmallSize,
+            UiStyle.SmallSize,
             UiPalette.MutedText,
             screenWidth);
     }
@@ -33,14 +33,14 @@ public sealed class LeaderboardRenderer
     private static void DrawTable(IReadOnlyList<LeaderboardRowViewModel> rows)
     {
         const int headerY = 95;
-        const int firstRowY = 128;
-        const int rowHeight = 38;
+        const int firstRowY = headerY + UiStyle.SmallSize + UiStyle.Gap;
+        const int rowHeight = UiStyle.SmallSize + UiStyle.Margin;
 
-        Raylib.DrawText("#", 25, headerY, 18, UiPalette.MutedText);
-        Raylib.DrawText("PLAYER", 70, headerY, 18, UiPalette.MutedText);
-        Raylib.DrawText("SCORE", 390, headerY, 18, UiPalette.MutedText);
-        Raylib.DrawText("RESULT", 500, headerY, 18, UiPalette.MutedText);
-        Raylib.DrawText("DATE (UTC)", 635, headerY, 18, UiPalette.MutedText);
+        UiText.Draw("#", UiStyle.Margin, headerY, UiStyle.SmallSize, UiPalette.MutedText);
+        UiText.Draw("PLAYER", 70, headerY, UiStyle.SmallSize, UiPalette.MutedText);
+        UiText.Draw("SCORE", 390, headerY, UiStyle.SmallSize, UiPalette.MutedText);
+        UiText.Draw("RESULT", 500, headerY, UiStyle.SmallSize, UiPalette.MutedText);
+        UiText.Draw("DATE (UTC)", 635, headerY, UiStyle.SmallSize, UiPalette.MutedText);
 
         for (int index = 0; index < rows.Count; index++)
         {
@@ -54,22 +54,11 @@ public sealed class LeaderboardRenderer
                 _ => UiPalette.SecondaryText,
             };
 
-            Raylib.DrawText(row.Rank, 25, y, 18, UiPalette.Text);
-            Raylib.DrawText(row.PlayerName, 70, y, 18, UiPalette.Text);
-            Raylib.DrawText(row.Score, 390, y, 18, UiPalette.Text);
-            Raylib.DrawText(row.Result, 500, y, 18, resultColor);
-            Raylib.DrawText(row.FinishedAtUtc, 635, y, 16, UiPalette.SecondaryText);
+            UiText.Draw(row.Rank, UiStyle.Margin, y, UiStyle.SmallSize, UiPalette.Text);
+            UiText.Draw(row.PlayerName, 70, y, UiStyle.SmallSize, UiPalette.Text, 390 - 70 - UiStyle.Gap);
+            UiText.Draw(row.Score, 390, y, UiStyle.SmallSize, UiPalette.Text, 500 - 390 - UiStyle.Gap);
+            UiText.Draw(row.Result, 500, y, UiStyle.SmallSize, resultColor);
+            UiText.Draw(row.FinishedAtUtc, 635, y, UiStyle.CaptionSize, UiPalette.SecondaryText);
         }
-    }
-
-    private static void DrawCenteredText(
-        string text,
-        int y,
-        int fontSize,
-        Color color,
-        int screenWidth)
-    {
-        int x = (screenWidth - Raylib.MeasureText(text, fontSize)) / 2;
-        Raylib.DrawText(text, x, y, fontSize, color);
     }
 }

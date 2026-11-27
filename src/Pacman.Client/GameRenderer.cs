@@ -33,15 +33,15 @@ public sealed class GameRenderer
         int screenWidth,
         int screenHeight)
     {
-        DrawCenteredText(result.OutcomeText, 80, 40, UiPalette.Heading, screenWidth);
-        DrawCenteredText(result.WinnerText, 145, 24, UiPalette.SecondaryText, screenWidth);
+        UiText.DrawCentered(result.OutcomeText, 80, UiStyle.TitleSize, UiPalette.Heading, screenWidth);
+        UiText.DrawCentered(result.WinnerText, 145, UiStyle.HeadingSize, UiPalette.SecondaryText, screenWidth);
         DrawResultPlayer(result.PlayerOne, 210, screenWidth);
         DrawResultPlayer(result.PlayerTwo, 290, screenWidth);
-        DrawCenteredText(result.ReasonText, 390, 22, UiPalette.SecondaryText, screenWidth);
-        DrawCenteredText(
+        UiText.DrawCentered(result.ReasonText, 390, UiStyle.BodySize, UiPalette.SecondaryText, screenWidth);
+        UiText.DrawCentered(
             "ENTER: return to lobby   ESC: exit",
             screenHeight - 80,
-            20,
+            UiStyle.BodySize,
             UiPalette.Highlight,
             screenWidth);
     }
@@ -55,7 +55,7 @@ public sealed class GameRenderer
         string winner = player.IsWinner ? "  WINNER" : string.Empty;
         string score = player.Score?.ToString() ?? "--";
         string text = $"{player.Slot}{local}   Score: {score}{winner}";
-        DrawCenteredText(text, y, 26, UiPalette.FromEntityColor(player.Color), screenWidth);
+        UiText.DrawCentered(text, y, UiStyle.HeadingSize, UiPalette.FromEntityColor(player.Color), screenWidth);
     }
 
     private static void DrawMaze(MazeRenderData renderData)
@@ -92,10 +92,10 @@ public sealed class GameRenderer
 
     private static void DrawHud(HudViewModel hud, int screenWidth)
     {
-        DrawHudPlayer(hud.PlayerOne, "P1", 20, alignRight: false, screenWidth);
-        DrawHudPlayer(hud.PlayerTwo, "P2", 20, alignRight: true, screenWidth);
-        DrawCenteredText(hud.Status, 8, 18, UiPalette.SecondaryText, screenWidth);
-        DrawCenteredText(hud.RemainingTime, 32, 24, UiPalette.Text, screenWidth);
+        DrawHudPlayer(hud.PlayerOne, "P1", UiStyle.Margin, alignRight: false, screenWidth);
+        DrawHudPlayer(hud.PlayerTwo, "P2", UiStyle.Margin, alignRight: true, screenWidth);
+        UiText.DrawCentered(hud.Status, UiStyle.SmallGap, UiStyle.SmallSize, UiPalette.SecondaryText, screenWidth);
+        UiText.DrawCentered(hud.RemainingTime, 32, UiStyle.HeadingSize, UiPalette.Text, screenWidth);
         Raylib.DrawLine(
             0,
             (int)GameScreenLayout.HudHeight - 1,
@@ -118,25 +118,14 @@ public sealed class GameRenderer
         string values = $"Score {score}  Lives {lives}";
         Color color = UiPalette.FromEntityColor(player.Color);
         int titleX = alignRight
-            ? screenWidth - margin - Raylib.MeasureText(title, 18)
+            ? screenWidth - margin - Raylib.MeasureText(title, UiStyle.SmallSize)
             : margin;
         int valuesX = alignRight
-            ? screenWidth - margin - Raylib.MeasureText(values, 18)
+            ? screenWidth - margin - Raylib.MeasureText(values, UiStyle.SmallSize)
             : margin;
 
-        Raylib.DrawText(title, titleX, 8, 18, color);
-        Raylib.DrawText(values, valuesX, 36, 18, color);
-    }
-
-    private static void DrawCenteredText(
-        string text,
-        int y,
-        int fontSize,
-        Color color,
-        int screenWidth)
-    {
-        int x = (screenWidth - Raylib.MeasureText(text, fontSize)) / 2;
-        Raylib.DrawText(text, x, y, fontSize, color);
+        UiText.Draw(title, titleX, UiStyle.SmallGap, UiStyle.SmallSize, color);
+        UiText.Draw(values, valuesX, 36, UiStyle.SmallSize, color);
     }
 
     private static void DrawPlayer(PlayerRenderData player)
