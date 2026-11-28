@@ -26,6 +26,8 @@ public static class UiPalette
     public static readonly Color Win = Color.Green;
     public static readonly Color Loss = Color.Red;
     public static readonly Color Draw = Color.Yellow;
+    public static readonly Color ButtonBackground = new(22, 26, 34, 255);
+    public static readonly Color ButtonHighlightedBackground = new(45, 42, 18, 255);
 
     public static Color FromEntityColor(GameEntityColor color) => color switch
     {

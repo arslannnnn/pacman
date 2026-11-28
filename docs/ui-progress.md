@@ -46,3 +46,25 @@ were visually inspected. Geometry of the maze and keyboard behavior are unchange
 
 Limitations: the built-in Raylib font still determines supported glyphs. This
 stage does not add a Unicode font or implement window resizing/DPI adaptation.
+
+## UI-03 — Reusable Raylib button component
+
+Completed on 2026-11-30. Added `UiButton` with normal, highlighted and disabled
+appearance using `UiPalette` and `UiStyle`. Headless `UiButtonLayout` centers
+and fits labels, rejects invalid bounds, and partitions a button row with
+consistent margins/gaps. `LobbyButtonBar` reuses it for Create, Refresh, Scores,
+Join and Leave. Availability is supplied from existing client/controller state;
+Join is highlighted when available. All existing keyboard handling is unchanged.
+The seven existing room rows and the new button row fit without overlap at
+800×600, with a separate keyboard hint below the buttons.
+
+Added 15 headless cases for centered/fitted labels, invalid or undersized bounds,
+row spacing at three widths, caller-provided availability, highlighted Join and
+separation from room rows/footer. Restore succeeded; build had zero warnings/errors;
+full suite passed twice at 392/392. `git diff --check` passed. Actual Raylib fixture
+renders of the button states and the seven-row lobby/footer were inspected.
+
+Limitations: buttons are keyboard action indicators in this stage. Mouse hit
+testing and click routing belong to UI-04. No new packages, network changes or
+server/game-logic changes were introduced. Three stages are completed today;
+the next scheduled task is UI-04, with two stages per day from 2026-12-01.

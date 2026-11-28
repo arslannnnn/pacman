@@ -297,16 +297,24 @@ try
                 }
             }
 
+            bool idle = lobbyActionTask is null && !lobbyController.IsActionPending;
+            bool canSendAction = idle && networkClient.State == NetworkConnectionState.Connected;
+            bool inRoom = gameStateStore.CurrentRoomId is not null;
+            foreach (UiButton button in LobbyButtonBar.Create(
+                screenWidth, screenHeight,
+                canCreate: canSendAction && !inRoom,
+                canRefresh: canSendAction,
+                canViewScores: idle && !inRoom,
+                canJoin: canSendAction && !inRoom && lobbyController.SelectedRoom is not null,
+                canLeave: canSendAction && inRoom))
+            {
+                button.Draw();
+            }
+
             UiText.Draw(
-                "C Create | R Refresh | T Top-Scores | Up/Down Select",
+                "Use shown keys | Up/Down Select room | Esc Exit",
                 UiStyle.Margin,
-                screenHeight - UiStyle.Margin - 2 * UiStyle.CaptionSize - UiStyle.SmallGap,
-                UiStyle.CaptionSize,
-                UiPalette.MutedText);
-            UiText.Draw(
-                "Enter Join | L Leave | Esc Exit",
-                UiStyle.Margin,
-                screenHeight - UiStyle.Margin - UiStyle.CaptionSize,
+                screenHeight - UiStyle.Gap - UiStyle.CaptionSize,
                 UiStyle.CaptionSize,
                 UiPalette.MutedText);
         }
