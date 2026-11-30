@@ -68,3 +68,20 @@ Limitations: buttons are keyboard action indicators in this stage. Mouse hit
 testing and click routing belong to UI-04. No new packages, network changes or
 server/game-logic changes were introduced. Three stages are completed today;
 the next scheduled task is UI-04, with two stages per day from 2026-12-01.
+
+
+## UI-04 — Mouse actions in the lobby
+
+Completed on 2026-12-01 at the user's request to perform today's two stages early.
+`LobbyPointerInput` maps a left-button press to the five existing lobby actions.
+`Program` uses the same button geometry and availability for drawing and input,
+reuses existing controller calls, and ignores lobby clicks on other screens.
+Disabled buttons do nothing; holding the mouse does not repeat requests. `UiButton`
+now highlights enabled buttons on hover. Keyboard controls remain available.
+
+Added 12 headless cases covering all five actions, disabled buttons, press versus
+hold, bounds, gaps and absent controls. Restore succeeded; build: zero warnings
+and errors; two full test runs: 404/404. Diff whitespace check passed.
+Limitations: no manual OS mouse walkthrough in this stage; routing/geometry are
+covered headlessly and existing integration tests cover the controller actions.
+Room selection by mouse remains UI-05.

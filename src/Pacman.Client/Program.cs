@@ -106,6 +106,12 @@ try
                 "running",
                 StringComparison.OrdinalIgnoreCase);
 
+        var pointer = Raylib.GetMousePosition();
+        bool leftPressed = Raylib.IsMouseButtonPressed(MouseButton.Left);
+        LobbyPointerAction pointerAction = !showLeaderboard && !showMatchResult && !isRunningMatch
+            ? LobbyPointerInput.GetAction(CreateLobbyButtons(), pointer.X, pointer.Y, leftPressed)
+            : LobbyPointerAction.None;
+
         bool escapePressed = Raylib.IsKeyPressed(KeyboardKey.Escape);
 
         if (showLeaderboard)
@@ -139,7 +145,7 @@ try
                 currentGameState = null;
             }
         }
-        else if (lobbyActionTask is null && Raylib.IsKeyPressed(KeyboardKey.L))
+        else if (lobbyActionTask is null && (Raylib.IsKeyPressed(KeyboardKey.L) || pointerAction == LobbyPointerAction.Leave))
         {
             pendingInput = null;
             lobbyActionTask = lobbyController.LeaveRoomAsync();
@@ -167,16 +173,16 @@ try
 
             if (gameStateStore.CurrentRoomId is null
                 && lobbyController.PendingAction == LobbyPendingAction.None
-                && Raylib.IsKeyPressed(KeyboardKey.T))
+                && (Raylib.IsKeyPressed(KeyboardKey.T) || pointerAction == LobbyPointerAction.Scores))
             {
                 showLeaderboard = true;
                 leaderboardActionTask = leaderboardController.RequestTopAsync();
             }
-            else if (Raylib.IsKeyPressed(KeyboardKey.C))
+            else if (Raylib.IsKeyPressed(KeyboardKey.C) || pointerAction == LobbyPointerAction.Create)
             {
                 lobbyActionTask = lobbyController.CreateRoomAsync();
             }
-            else if (Raylib.IsKeyPressed(KeyboardKey.R))
+            else if (Raylib.IsKeyPressed(KeyboardKey.R) || pointerAction == LobbyPointerAction.Refresh)
             {
                 lobbyActionTask = lobbyController.RefreshRoomsAsync();
             }
@@ -188,7 +194,7 @@ try
             {
                 lobbyController.SelectNextRoom();
             }
-            else if (Raylib.IsKeyPressed(KeyboardKey.Enter))
+            else if (Raylib.IsKeyPressed(KeyboardKey.Enter) || pointerAction == LobbyPointerAction.Join)
             {
                 lobbyActionTask = lobbyController.JoinSelectedRoomAsync();
             }
@@ -297,22 +303,13 @@ try
                 }
             }
 
-            bool idle = lobbyActionTask is null && !lobbyController.IsActionPending;
-            bool canSendAction = idle && networkClient.State == NetworkConnectionState.Connected;
-            bool inRoom = gameStateStore.CurrentRoomId is not null;
-            foreach (UiButton button in LobbyButtonBar.Create(
-                screenWidth, screenHeight,
-                canCreate: canSendAction && !inRoom,
-                canRefresh: canSendAction,
-                canViewScores: idle && !inRoom,
-                canJoin: canSendAction && !inRoom && lobbyController.SelectedRoom is not null,
-                canLeave: canSendAction && inRoom))
+            foreach (UiButton button in CreateLobbyButtons())
             {
-                button.Draw();
+                button.Draw(LobbyPointerInput.Contains(button.Bounds, pointer.X, pointer.Y));
             }
 
             UiText.Draw(
-                "Use shown keys | Up/Down Select room | Esc Exit",
+                "Click buttons or use keys | Up/Down Select | Esc Exit",
                 UiStyle.Margin,
                 screenHeight - UiStyle.Gap - UiStyle.CaptionSize,
                 UiStyle.CaptionSize,
@@ -337,6 +334,18 @@ finally
 }
 
 return 0;
+
+UiButton[] CreateLobbyButtons()
+{
+    bool idle = lobbyActionTask is null && !lobbyController.IsActionPending;
+    bool canSend = idle && networkClient.State == NetworkConnectionState.Connected;
+    bool inRoom = gameStateStore.CurrentRoomId is not null;
+    return LobbyButtonBar.Create(screenWidth, screenHeight,
+        canCreate: canSend && !inRoom, canRefresh: canSend,
+        canViewScores: idle && !inRoom,
+        canJoin: canSend && !inRoom && lobbyController.SelectedRoom is not null,
+        canLeave: canSend && inRoom);
+}
 
 static ClientDirectionalKeys ReadPressedDirectionalKeys()
 {

@@ -10,7 +10,7 @@ public sealed record UiButton(
 {
     public const int Height = 32;
 
-    public void Draw()
+    public void Draw(bool hovered = false)
     {
         UiButtonRenderData? data = UiButtonLayout.Prepare(
             Label, Bounds, text => Raylib.MeasureText(text, UiStyle.SmallSize));
@@ -19,7 +19,7 @@ public sealed record UiButton(
             return;
         }
 
-        bool highlighted = Enabled && Highlighted;
+        bool highlighted = Enabled && (Highlighted || hovered);
         Color background = highlighted ? UiPalette.ButtonHighlightedBackground : UiPalette.ButtonBackground;
         Color border = highlighted ? UiPalette.Highlight : UiPalette.Border;
         Color foreground = !Enabled ? UiPalette.MutedText : highlighted ? UiPalette.Highlight : UiPalette.Text;
