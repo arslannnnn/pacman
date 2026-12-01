@@ -1,0 +1,29 @@
+namespace Pacman.Client;
+
+/// <summary>One layout shared by visible room rows and mouse hit testing.</summary>
+public sealed record LobbyRoomListLayout(int FirstVisible, int VisibleCount, int ScreenWidth)
+{
+    public const int TitleY = 320;
+    public const int FirstRowY = TitleY + UiStyle.HeadingSize + UiStyle.Gap;
+
+    public static LobbyRoomListLayout Create(int roomCount, int selectedIndex, int screenWidth)
+    {
+        int count = Math.Min(Math.Max(0, roomCount), 7);
+        int first = Math.Clamp(selectedIndex - count + 1, 0, Math.Max(0, roomCount - count));
+        return new(first, count, screenWidth);
+    }
+
+    public MazeRectangle GetRowBounds(int row)
+    {
+        if (row < 0 || row >= VisibleCount) throw new ArgumentOutOfRangeException(nameof(row));
+        return new(UiStyle.Margin + UiStyle.Gap, FirstRowY + row * UiStyle.CompactLineHeight,
+            Math.Max(0, ScreenWidth - 2 * UiStyle.Margin - UiStyle.Gap), UiStyle.SmallSize);
+    }
+
+    public int HitTest(float x, float y)
+    {
+        for (int row = 0; row < VisibleCount; row++)
+            if (LobbyPointerInput.Contains(GetRowBounds(row), x, y)) return FirstVisible + row;
+        return -1;
+    }
+}

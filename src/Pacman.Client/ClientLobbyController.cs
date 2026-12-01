@@ -195,6 +195,20 @@ public sealed class ClientLobbyController
         }
     }
 
+    public bool SelectRoomById(Guid roomId)
+    {
+        lock (_sync)
+        {
+            if (_pendingAction != LobbyPendingAction.None || _gameStateStore.CurrentRoomId is not null)
+                return false;
+
+            int index = Array.FindIndex(_rooms, room => room.RoomId == roomId && IsJoinable(room));
+            if (index < 0) return false;
+            _selectedRoomIndex = index;
+            return true;
+        }
+    }
+
     public bool ReturnToLobbyAfterFinishedMatch()
     {
         if (!_gameStateStore.ReturnToLobbyAfterFinishedMatch())

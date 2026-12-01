@@ -85,3 +85,23 @@ and errors; two full test runs: 404/404. Diff whitespace check passed.
 Limitations: no manual OS mouse walkthrough in this stage; routing/geometry are
 covered headlessly and existing integration tests cover the controller actions.
 Room selection by mouse remains UI-05.
+
+
+## UI-05 — Select rooms with the mouse
+
+Completed on 2026-12-01. `LobbyRoomListLayout` shares visible-row positions and
+hit testing, including the existing seven-row scrolling offset. `Program` resolves
+clicks to stable RoomId values. `ClientLobbyController.SelectRoomById` selects only
+joinable rooms and refuses changes during pending actions or while in a room.
+A click selects; Enter or the Join button still performs the server request.
+Full/finished rooms, removed IDs, row gaps and clicks outside the list are ignored.
+Keyboard navigation remains compatible and the existing layout is preserved.
+
+Added eight cases in `LobbyRoomSelectionTests` and `ClientLobbyControllerTests`:
+visible/empty/scrolled rows, stable selection across refresh/reorder, unavailable
+rooms and a real TCP integration test for selection followed by explicit Join.
+Restore succeeded; build: zero warnings/errors; full suite passed twice, 412/412.
+`git diff --check` passed. No server, shared protocol or game-logic changes.
+Limitations: manual OS mouse walkthrough was not performed; geometry/routing and
+server joining were tested headlessly. Mouse wheel scrolling remains UI-06.
+Today's two commits are complete; the next scheduled stage is UI-06 on December 2.

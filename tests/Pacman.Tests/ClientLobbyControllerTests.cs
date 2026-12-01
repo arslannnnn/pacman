@@ -8,6 +8,33 @@ namespace Pacman.Tests;
 public sealed class ClientLobbyControllerTests
 {
     [Fact]
+    public async Task MouseSelectedRoomIsJoinedOnlyAfterExplicitJoin()
+    {
+        using var timeout = CreateTimeout();
+        await using var server = await StartServerAsync(timeout.Token);
+        await using var first = await LobbyClient.ConnectAsync(server, "first", timeout.Token);
+        await using var second = await LobbyClient.ConnectAsync(server, "second", timeout.Token);
+        await using var browser = await LobbyClient.ConnectAsync(server, "browser", timeout.Token);
+        await CreateRoomAsync(first, timeout.Token);
+        Guid target = await CreateRoomAsync(second, timeout.Token);
+        await RefreshRoomsAsync(browser, timeout.Token);
+        var rooms = browser.Controller.Rooms;
+        int targetIndex = rooms.ToList().FindIndex(room => room.RoomId == target);
+        var layout = LobbyRoomListLayout.Create(rooms.Count, browser.Controller.SelectedRoomIndex, 800);
+        var bounds = layout.GetRowBounds(targetIndex);
+        int clicked = layout.HitTest(bounds.X + 1, bounds.Y + 1);
+        Assert.True(browser.Controller.SelectRoomById(rooms[clicked].RoomId));
+        Assert.Null(browser.Store.CurrentRoomId);
+        Assert.Equal(LobbyPendingAction.None, browser.Controller.PendingAction);
+
+        Assert.True(await browser.Controller.JoinSelectedRoomAsync(timeout.Token));
+        Assert.False(browser.Controller.SelectRoomById(rooms[0].RoomId));
+        await browser.PumpUntilAsync(() => browser.Store.CurrentRoomId == target, timeout.Token);
+        Assert.Equal(target, browser.Store.CurrentRoomId);
+        Assert.False(browser.Controller.SelectRoomById(rooms[0].RoomId));
+    }
+
+    [Fact]
     public async Task CreateRoomReceivesServerConfirmation()
     {
         using var timeout = CreateTimeout();

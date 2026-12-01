@@ -198,6 +198,15 @@ try
             {
                 lobbyActionTask = lobbyController.JoinSelectedRoomAsync();
             }
+            else if (leftPressed)
+            {
+                IReadOnlyList<RoomInfoDto> selectableRooms = lobbyController.Rooms;
+                var roomLayout = LobbyRoomListLayout.Create(
+                    selectableRooms.Count, lobbyController.SelectedRoomIndex, screenWidth);
+                int clickedIndex = roomLayout.HitTest(pointer.X, pointer.Y);
+                if (clickedIndex >= 0)
+                    lobbyController.SelectRoomById(selectableRooms[clickedIndex].RoomId);
+            }
         }
 
         Raylib.BeginDrawing();
@@ -226,8 +235,8 @@ try
         else
         {
             const int statusY = UiStyle.Margin + UiStyle.TitleSize + UiStyle.SmallGap;
-            const int roomsTitleY = 320;
-            const int firstRoomY = roomsTitleY + UiStyle.HeadingSize + UiStyle.Gap;
+            const int roomsTitleY = LobbyRoomListLayout.TitleY;
+            const int firstRoomY = LobbyRoomListLayout.FirstRowY;
             Raylib.DrawCircle(740, 55, 28, UiPalette.PlayerOne);
             UiText.Draw("Pac-Man PvP Race", UiStyle.Margin, UiStyle.Margin, UiStyle.TitleSize, UiPalette.Heading);
             UiText.Draw($"Status: {statusText}", UiStyle.Margin, statusY, UiStyle.BodySize, UiPalette.Text);
@@ -280,15 +289,11 @@ try
             }
             else
             {
-                int visibleRoomCount = Math.Min(rooms.Count, 7);
-                int firstVisibleRoom = Math.Clamp(
-                    lobbyController.SelectedRoomIndex - visibleRoomCount + 1,
-                    0,
-                    rooms.Count - visibleRoomCount);
-
-                for (int row = 0; row < visibleRoomCount; row++)
+                var roomLayout = LobbyRoomListLayout.Create(rooms.Count, lobbyController.SelectedRoomIndex, screenWidth);
+                for (int row = 0; row < roomLayout.VisibleCount; row++)
                 {
-                    int index = firstVisibleRoom + row;
+                    int index = roomLayout.FirstVisible + row;
+                    MazeRectangle rowBounds = roomLayout.GetRowBounds(row);
                     RoomInfoDto room = rooms[index];
                     bool selected = index == lobbyController.SelectedRoomIndex;
                     string shortRoomId = room.RoomId.ToString("N")[..8];
@@ -296,8 +301,8 @@ try
                         + $"{room.ParticipantCount}/{room.Capacity}";
                     UiText.Draw(
                         selected ? $"> {roomText}" : $"  {roomText}",
-                        UiStyle.Margin + UiStyle.Gap,
-                        firstRoomY + (row * UiStyle.CompactLineHeight),
+                        (int)rowBounds.X,
+                        (int)rowBounds.Y,
                         UiStyle.SmallSize,
                         selected ? UiPalette.Highlight : UiPalette.SecondaryText);
                 }
@@ -309,7 +314,7 @@ try
             }
 
             UiText.Draw(
-                "Click buttons or use keys | Up/Down Select | Esc Exit",
+                "Click room to select | Click Join or Enter | Esc Exit",
                 UiStyle.Margin,
                 screenHeight - UiStyle.Gap - UiStyle.CaptionSize,
                 UiStyle.CaptionSize,
