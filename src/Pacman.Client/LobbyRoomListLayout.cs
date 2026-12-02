@@ -8,7 +8,7 @@ public sealed record LobbyRoomListLayout(int FirstVisible, int VisibleCount, int
 
     public static LobbyRoomListLayout Create(int roomCount, int selectedIndex, int screenWidth)
     {
-        int count = Math.Min(Math.Max(0, roomCount), 7);
+        int count = Math.Min(Math.Max(0, roomCount), LobbyRoomListViewport.Capacity);
         int first = Math.Clamp(selectedIndex - count + 1, 0, Math.Max(0, roomCount - count));
         return new(first, count, screenWidth);
     }
@@ -17,7 +17,22 @@ public sealed record LobbyRoomListLayout(int FirstVisible, int VisibleCount, int
     {
         if (row < 0 || row >= VisibleCount) throw new ArgumentOutOfRangeException(nameof(row));
         return new(UiStyle.Margin + UiStyle.Gap, FirstRowY + row * UiStyle.CompactLineHeight,
-            Math.Max(0, ScreenWidth - 2 * UiStyle.Margin - UiStyle.Gap), UiStyle.SmallSize);
+            Math.Max(0, ScreenWidth - 2 * UiStyle.Margin - 2 * UiStyle.Gap), UiStyle.SmallSize);
+    }
+
+    public MazeRectangle ViewportBounds => new(UiStyle.Margin, FirstRowY,
+        Math.Max(0, ScreenWidth - 2 * UiStyle.Margin),
+        (LobbyRoomListViewport.Capacity - 1) * UiStyle.CompactLineHeight + UiStyle.SmallSize);
+
+    public string RangeText(int roomCount) => VisibleCount == 0 ? "0 / 0"
+        : $"{FirstVisible + 1}-{FirstVisible + VisibleCount} / {roomCount}";
+
+    public MazeRectangle? ScrollThumb(int roomCount)
+    {
+        if (roomCount <= VisibleCount || VisibleCount == 0) return null;
+        float height = Math.Max(12, ViewportBounds.Height * VisibleCount / roomCount);
+        float y = FirstRowY + (ViewportBounds.Height - height) * FirstVisible / (roomCount - VisibleCount);
+        return new(ScreenWidth - UiStyle.Margin - 4, y, 4, height);
     }
 
     public int HitTest(float x, float y)

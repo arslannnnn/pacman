@@ -105,3 +105,28 @@ Restore succeeded; build: zero warnings/errors; full suite passed twice, 412/412
 Limitations: manual OS mouse walkthrough was not performed; geometry/routing and
 server joining were tested headlessly. Mouse wheel scrolling remains UI-06.
 Today's two commits are complete; the next scheduled stage is UI-06 on December 2.
+
+
+## UI-06 — Scrollable room list
+
+Completed on 2026-12-02. Added `LobbyRoomListViewport` to keep wheel scrolling
+independent of selection and preserve the visible page between frames. Wheel
+input applies only over the lobby list; fractional deltas accumulate, scrolling
+is clamped, refresh handles shrinking/empty lists, and keyboard navigation
+reveals the selected room. Mouse hit testing uses the same scrolled layout.
+`LobbyRoomListRenderer` shows the visible range/total, a proportional scrollbar,
+a selected-row background, muted unavailable rooms and a useful empty state.
+`Program` and `LobbyRoomListLayout` use the shared viewport geometry.
+
+Added 12 headless cases in `LobbyRoomListViewportTests` for bounds, nonfinite
+input, fractional scrolling, persistence across frames, scrolled click mapping,
+keyboard reveal, refresh/reset and scrollbar endpoints. The existing 26 relevant
+selection/controller cases passed before editing. Restore succeeded; build had
+zero warnings/errors; full suite passed twice at 424/424. Diff whitespace check
+passed. Actual Raylib fixture renders of empty and scrolled 20-room lists were
+visually inspected at 800x600, including buttons/footer spacing.
+
+Limitations: no native mouse-wheel walkthrough with two running clients in this
+stage; visual verification used fixture DTOs. The scrollbar is an indicator,
+not a draggable control. Server, networking and game logic are unchanged.
+Only the last scheduled slot was available today; no catch-up commit was made.
