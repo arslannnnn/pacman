@@ -107,11 +107,15 @@ try
                 "running",
                 StringComparison.OrdinalIgnoreCase);
 
+        WaitingRoomViewModel? waitingRoom = WaitingRoomViewModel.Build(
+            gameStateStore.ConnectionState, gameStateStore.CurrentRoomId, gameStateStore.RoomStatus,
+            showMatchResult, lobbyController.PendingAction, lobbyController.LastError);
+
         var pointer = Raylib.GetMousePosition();
         bool leftPressed = Raylib.IsMouseButtonPressed(MouseButton.Left);
         var roomList = lobbyController.Rooms;
         roomViewport.Synchronize(roomList.Count, lobbyController.SelectedRoomIndex);
-        if (!showLeaderboard && !showMatchResult && !isRunningMatch)
+        if (!showLeaderboard && !showMatchResult && !isRunningMatch && waitingRoom is null)
         {
             var viewport = roomViewport.GetLayout(roomList.Count, screenWidth).ViewportBounds;
             if (LobbyPointerInput.Contains(viewport, pointer.X, pointer.Y))
@@ -219,6 +223,10 @@ try
             }
         }
 
+        // An input may have started a leave request during this frame.
+        waitingRoom = WaitingRoomViewModel.Build(
+            gameStateStore.ConnectionState, gameStateStore.CurrentRoomId, gameStateStore.RoomStatus,
+            gameStateStore.HasGameOverReceived, lobbyController.PendingAction, lobbyController.LastError);
         Raylib.BeginDrawing();
         Raylib.ClearBackground(UiPalette.Background);
 
@@ -241,6 +249,12 @@ try
                 gameStateStore.PlayerId,
                 screenWidth,
                 screenHeight);
+        }
+        else if (waitingRoom is not null)
+        {
+            WaitingRoomRenderer.Draw(waitingRoom, launchOptions.ClientName, screenWidth, screenHeight);
+            foreach (UiButton button in CreateLobbyButtons())
+                button.Draw(LobbyPointerInput.Contains(button.Bounds, pointer.X, pointer.Y));
         }
         else
         {

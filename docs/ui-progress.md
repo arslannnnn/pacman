@@ -130,3 +130,24 @@ Limitations: no native mouse-wheel walkthrough with two running clients in this
 stage; visual verification used fixture DTOs. The scrollbar is an indicator,
 not a draggable control. Server, networking and game logic are unchanged.
 Only the last scheduled slot was available today; no catch-up commit was made.
+
+## UI-07 — Dedicated waiting room screen
+
+Completed on 2026-12-03. `WaitingRoomViewModel` selects the waiting screen only
+for a connected client in a server-confirmed waiting room, without a final result.
+`WaitingRoomRenderer` shows the same short room code as the lobby, the local
+player's name, an open opponent seat, automatic-start guidance, leave-request
+status and errors. Existing lobby buttons and keyboard actions remain available
+under their existing rules. `Program` switches to this screen and suppresses
+scrolling of the hidden room list. Match start remains entirely server-driven.
+
+Added 11 headless cases in `WaitingRoomViewModelTests`: room status and casing,
+connection states, missing room, final result, room code, blank error handling,
+and pending exit with an error. Restore succeeded; build had zero warnings and
+errors; all 435 tests passed. Actual Raylib fixture renders at 800x600 were
+visually inspected for waiting and leaving/error states with a long player name.
+
+Limitations: fixture rendering does not replace a manual two-client walkthrough;
+no such walkthrough was performed in this stage. No server, shared protocol,
+network client or game-logic changes. UI-06 and UI-07 are being incorporated into
+main at the user's explicit request, preserving their separate commits.
