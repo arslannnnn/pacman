@@ -19,7 +19,7 @@ public sealed class GameRenderer
 
         if (renderData is not null)
         {
-            DrawMaze(renderData);
+            DrawMaze(renderData, Raylib.GetTime());
         }
 
         if (hud is not null)
@@ -58,7 +58,7 @@ public sealed class GameRenderer
         UiText.DrawCentered(text, y, UiStyle.HeadingSize, UiPalette.FromEntityColor(player.Color), screenWidth);
     }
 
-    private static void DrawMaze(MazeRenderData renderData)
+    private static void DrawMaze(MazeRenderData renderData, double animationSeconds)
     {
         foreach (MazeRectangle wall in renderData.Walls)
         {
@@ -89,7 +89,7 @@ public sealed class GameRenderer
 
         foreach (PlayerRenderData player in renderData.Players)
         {
-            DrawPlayer(player);
+            PacmanRenderer.Draw(player, animationSeconds);
         }
     }
 
@@ -131,32 +131,6 @@ public sealed class GameRenderer
         UiText.Draw(values, valuesX, 36, UiStyle.SmallSize, color);
     }
 
-    private static void DrawPlayer(PlayerRenderData player)
-    {
-        var center = new Vector2(player.Body.CenterX, player.Body.CenterY);
-        Color color = UiPalette.FromEntityColor(player.Color);
-
-        if (TryGetFacingAngle(player.Direction, out float facingAngle))
-        {
-            const float halfMouthAngle = 25f;
-            Raylib.DrawCircleSector(
-                center,
-                player.Body.Radius,
-                facingAngle + halfMouthAngle,
-                facingAngle + 360f - halfMouthAngle,
-                32,
-                color);
-        }
-        else
-        {
-            Raylib.DrawCircle(
-                (int)MathF.Round(player.Body.CenterX),
-                (int)MathF.Round(player.Body.CenterY),
-                player.Body.Radius,
-                color);
-        }
-    }
-
     private static void DrawGhost(GhostRenderData ghost)
     {
         MazeCircle body = ghost.Body;
@@ -196,19 +170,5 @@ public sealed class GameRenderer
 
         Raylib.DrawCircle(x, y, eyeRadius, UiPalette.Eye);
         Raylib.DrawCircle(x, y, pupilRadius, UiPalette.Pupil);
-    }
-
-    private static bool TryGetFacingAngle(string? direction, out float angle)
-    {
-        angle = direction switch
-        {
-            "right" => 0f,
-            "down" => 90f,
-            "left" => 180f,
-            "up" => 270f,
-            _ => 0f,
-        };
-
-        return direction is "right" or "down" or "left" or "up";
     }
 }

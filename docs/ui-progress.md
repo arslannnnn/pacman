@@ -175,3 +175,28 @@ Contours are rebuilt from prepared wall data each frame; no persistent cache or
 local game simulation was introduced. No changes to Server, Shared, GameLogic,
 networking, packages or controls. This stage is published to both feature/ui-polish
 and main, preserving one separate UI-08 commit.
+
+## UI-09 — Pac-Man appearance and mouth animation
+
+Completed on 2026-12-04. Extracted `PacmanRenderer` and headless
+`PacmanVisualModel` from `GameRenderer`. Players now have an outer contour and
+a directional eye, with a smooth 0.4-second mouth cycle. The renderer samples
+the display clock once per maze frame; server position, radius, direction and
+player color are preserved. Unknown directions keep a neutral circle. New
+outline/eye colors live in `UiPalette`. No local movement or collision logic,
+input changes, ghost changes or local-player highlighting were introduced.
+
+Added 15 headless cases in `PacmanVisualModelTests`: four directions and eye
+placement, missing/unknown direction, bounded periodic animation and wrap
+continuity, invalid clock values, geometry at three scales, immediate snapshot
+updates and stable player colors. The 66 relevant existing tests passed before
+editing. Restore succeeded; build had zero warnings/errors; full suite passed
+twice at 461/461. Diff whitespace check passed. Raylib fixture renders were
+visually inspected for both players, all directions, two mouth phases, the
+neutral fallback and the default 21x21 map at 800x600.
+
+Limitations: the cosmetic mouth cycle continues while a player faces a wall;
+it does not indicate server-confirmed movement or eating. Verification used
+fixture renders and headless tests, not a manual two-client match. Server,
+Shared, GameLogic, protocol and dependencies are unchanged. This is today's
+second UI commit; UI-10 is reserved for the next scheduled day.

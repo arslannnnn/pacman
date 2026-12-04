@@ -16,6 +16,8 @@ public static class UiPalette
     public static readonly Color Border = Color.DarkGray;
     public static readonly Color PlayerOne = Color.Yellow;
     public static readonly Color PlayerTwo = Color.SkyBlue;
+    public static readonly Color PlayerOutline = new(45, 50, 65, 255);
+    public static readonly Color PlayerEye = new(18, 22, 32, 255);
     public static readonly Color GhostRed = Color.Red;
     public static readonly Color GhostPink = Color.Pink;
     public static readonly Color GhostOrange = Color.Orange;
