@@ -67,16 +67,19 @@ public sealed class GameRenderer
             int right = (int)MathF.Ceiling(wall.X + wall.Width);
             int bottom = (int)MathF.Ceiling(wall.Y + wall.Height);
 
-            Raylib.DrawRectangle(left, top, right - left, bottom - top, UiPalette.Wall);
+            Raylib.DrawRectangle(left, top, right - left, bottom - top, UiPalette.WallFill);
         }
+
+        float outlineWidth = MathF.Min(2f, renderData.Layout.CellSize * 0.08f);
+        foreach (MazeWallEdge edge in MazeWallContours.Create(renderData))
+            Raylib.DrawLineEx(edge.Start, edge.End, outlineWidth, UiPalette.Wall);
 
         foreach (MazeCircle pellet in renderData.Pellets)
         {
-            Raylib.DrawCircle(
-                (int)MathF.Round(pellet.CenterX),
-                (int)MathF.Round(pellet.CenterY),
-                pellet.Radius,
-                UiPalette.Pellet);
+            var center = new Vector2(pellet.CenterX, pellet.CenterY);
+            Raylib.DrawCircleV(center, pellet.Radius * 1.6f, UiPalette.PelletHalo);
+            Raylib.DrawCircleV(center, pellet.Radius, UiPalette.Pellet);
+            Raylib.DrawCircleV(center, pellet.Radius * 0.45f, UiPalette.PelletCore);
         }
 
         foreach (GhostRenderData ghost in renderData.Ghosts)

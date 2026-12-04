@@ -151,3 +151,27 @@ Limitations: fixture rendering does not replace a manual two-client walkthrough;
 no such walkthrough was performed in this stage. No server, shared protocol,
 network client or game-logic changes. UI-06 and UI-07 are being incorporated into
 main at the user's explicit request, preserving their separate commits.
+
+## UI-08 — Maze contours and readable pellets
+
+Completed on 2026-12-04. `MazeWallContours` derives exposed edges from the existing
+prepared wall cells using grid-coordinate adjacency, so connected walls have no
+internal seams and enclosed passages retain their boundaries. `GameRenderer`
+draws dark wall interiors with blue contours, plus cream pellets with a subtle
+halo and bright center. `UiPalette` owns the new colors. Existing maze layout,
+pellet body radius, entity rendering, controls and server data remain unchanged.
+Pellets are drawn at their exact prepared centers without rounding to pixels.
+
+Added 11 headless cases in `MazeWallContoursTests` covering solid blocks, cell
+boundaries, holes, diagonal walls, empty/duplicate cells, fractional scale and
+offset, snapshot changes, input preservation and distinct palette roles.
+The 18 existing relevant tests passed before editing. Restore succeeded; build
+had zero warnings/errors; the full suite passed twice at 446/446. Whitespace
+checks passed. Actual Raylib fixture renders of a rectangular map and the
+default 21x21 map were visually inspected at 800x600.
+
+Limitations: these renders use fixture snapshots, not a manual two-client match.
+Contours are rebuilt from prepared wall data each frame; no persistent cache or
+local game simulation was introduced. No changes to Server, Shared, GameLogic,
+networking, packages or controls. This stage is published to both feature/ui-polish
+and main, preserving one separate UI-08 commit.
