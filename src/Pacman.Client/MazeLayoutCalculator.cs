@@ -26,7 +26,8 @@ public sealed record PlayerRenderData(
 public sealed record GhostRenderData(
     int GhostId,
     MazeCircle Body,
-    GameEntityColor Color);
+    GameEntityColor Color,
+    string? Direction = null);
 
 public sealed record MazeLayout(
     int Columns,
@@ -186,7 +187,8 @@ public static class MazeLayoutCalculator
             .Select(ghost => new GhostRenderData(
                 ghost.GhostId,
                 CreateCircle(layout, ghost.Position, GhostRadiusInCells),
-                GetGhostColor(ghost.GhostId)))
+                GetGhostColor(ghost.GhostId),
+                ghost.Direction))
             .ToArray();
     }
 

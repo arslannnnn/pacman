@@ -200,3 +200,28 @@ it does not indicate server-confirmed movement or eating. Verification used
 fixture renders and headless tests, not a manual two-client match. Server,
 Shared, GameLogic, protocol and dependencies are unchanged. This is today's
 second UI commit; UI-10 is reserved for the next scheduled day.
+
+## UI-10 — Ghost silhouettes and directional eyes
+
+Completed on 2026-12-08. Extracted `GhostRenderer` and headless `GhostVisualModel`
+from `GameRenderer`. Ghosts now have an outlined, rounded silhouette, three
+scallops along the lower edge and larger eyes with directional pupils.
+`MazeLayoutCalculator` carries the already existing server Direction field into
+client-only `GhostRenderData`; no network DTO changes are needed. Missing or
+unknown direction centers the pupils. `UiPalette` owns the outline color, while
+the three existing identity colors remain unchanged. Centers and body radii
+remain server-derived; the silhouette stays within its previous outer extent.
+
+Added 11 headless cases in `GhostVisualModelTests`: direction propagation from
+server DTO to both pupils, neutral fallback, geometry and pupil containment at
+three scales, immediate snapshot changes, stable color, source preservation and
+removal of absent ghosts. The 20 relevant existing tests passed before editing.
+Restore succeeded; build had zero warnings/errors; full suite passed twice at
+472/472. Diff whitespace check passed. Raylib fixture renders were visually
+inspected for all three colors in four directions plus neutral, and for the
+default 21x21 map at 800x600.
+
+Limitations: visual checks used fixture DTOs, not a manual two-client match.
+No local simulation, networking, controls, server logic or package changes.
+Only the final scheduled slot was available today, so one stage was completed;
+missed days were not compensated with extra commits. Next stage: UI-11.

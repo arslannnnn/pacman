@@ -84,7 +84,7 @@ public sealed class GameRenderer
 
         foreach (GhostRenderData ghost in renderData.Ghosts)
         {
-            DrawGhost(ghost);
+            GhostRenderer.Draw(ghost);
         }
 
         foreach (PlayerRenderData player in renderData.Players)
@@ -129,46 +129,5 @@ public sealed class GameRenderer
 
         UiText.Draw(title, titleX, UiStyle.SmallGap, UiStyle.SmallSize, color);
         UiText.Draw(values, valuesX, 36, UiStyle.SmallSize, color);
-    }
-
-    private static void DrawGhost(GhostRenderData ghost)
-    {
-        MazeCircle body = ghost.Body;
-        Color color = UiPalette.FromEntityColor(ghost.Color);
-        float headCenterY = body.CenterY - (body.Radius * 0.15f);
-        float bodyTop = headCenterY;
-        float bodyBottom = body.CenterY + (body.Radius * 0.9f);
-        int left = (int)MathF.Floor(body.CenterX - body.Radius);
-        int top = (int)MathF.Floor(bodyTop);
-        int right = (int)MathF.Ceiling(body.CenterX + body.Radius);
-        int bottom = (int)MathF.Ceiling(bodyBottom);
-
-        Raylib.DrawCircle(
-            (int)MathF.Round(body.CenterX),
-            (int)MathF.Round(headCenterY),
-            body.Radius,
-            color);
-        Raylib.DrawRectangle(left, top, right - left, bottom - top, color);
-
-        float eyeOffsetX = body.Radius * 0.35f;
-        float eyeY = body.CenterY - (body.Radius * 0.3f);
-        float eyeRadius = body.Radius * 0.18f;
-        float pupilRadius = body.Radius * 0.08f;
-
-        DrawEye(body.CenterX - eyeOffsetX, eyeY, eyeRadius, pupilRadius);
-        DrawEye(body.CenterX + eyeOffsetX, eyeY, eyeRadius, pupilRadius);
-    }
-
-    private static void DrawEye(
-        float centerX,
-        float centerY,
-        float eyeRadius,
-        float pupilRadius)
-    {
-        int x = (int)MathF.Round(centerX);
-        int y = (int)MathF.Round(centerY);
-
-        Raylib.DrawCircle(x, y, eyeRadius, UiPalette.Eye);
-        Raylib.DrawCircle(x, y, pupilRadius, UiPalette.Pupil);
     }
 }

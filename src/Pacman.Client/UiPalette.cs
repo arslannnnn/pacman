@@ -21,6 +21,7 @@ public static class UiPalette
     public static readonly Color GhostRed = Color.Red;
     public static readonly Color GhostPink = Color.Pink;
     public static readonly Color GhostOrange = Color.Orange;
+    public static readonly Color GhostOutline = new(40, 36, 55, 255);
     public static readonly Color Wall = Color.Blue;
     public static readonly Color WallFill = new(12, 24, 70, 255);
     public static readonly Color Pellet = new(255, 230, 175, 255);
