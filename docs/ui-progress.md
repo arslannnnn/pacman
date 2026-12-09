@@ -251,3 +251,29 @@ Limitations: visual checks used fixture DTOs, not a manual two-client match.
 At very narrow widths text is truncated or omitted; broader resizing behavior
 remains UI-19. No server, protocol, game logic, input or dependency changes.
 Publication uses a Moscow-time guard immediately before each commit and push.
+
+## UI-12 — Identify the local player
+
+Completed on 2026-12-09. `LocalPlayerHighlight` matches the server PlayerId to
+visible prepared players and produces a four-arc marker wholly inside the grid
+cell, outside the existing body. `GameRenderer` draws the local player last so
+the opponent cannot hide that player's sprite when both occupy the same cell.
+`HudRenderer` adds a matching light border and distinct panel background to the
+existing YOU label. `UiPalette` centralizes the two new roles. Identity colors,
+positions, body radii and game rules are preserved. Unknown IDs do not select a
+fallback player; eliminated/absent players have no maze marker, while their own
+HUD panel remains identifiable when their statistics are still present.
+
+Added 13 headless cases in `LocalPlayerHighlightTests`: either player slot,
+reordered DTOs, absent/empty/unknown IDs, elimination and zero lives, geometry at
+three scales, snapshot movement/removal, shared cells, drawing order and source
+preservation. The 27 relevant existing tests passed before editing. Restore
+succeeded; build had zero warnings/errors; full suite passed at 500/500.
+Raylib fixture renders were inspected for P1/P2 ownership, unknown identity,
+elimination and overlapping players. The overlap check exposed an occlusion
+issue; drawing the local player last fixed it and is covered by the tests.
+
+Limitations: visual checks used fixtures, not a manual two-client match. In a
+shared cell the local sprite may cover the opponent; both sets of statistics
+remain visible in the HUD. No network, server, protocol, input or dependency
+changes. This is today's second stage; UI-13 is for the next scheduled day.

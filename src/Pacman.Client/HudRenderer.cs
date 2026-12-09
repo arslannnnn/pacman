@@ -26,7 +26,8 @@ public static class HudRenderer
     private static void DrawPlayer(HudPlayerViewModel player, string slot, MazeRectangle bounds)
     {
         if (bounds.Width <= 2 * UiStyle.SmallGap) return;
-        DrawPanel(bounds, UiPalette.HudPanelBackground);
+        DrawPanel(bounds, player.IsLocalPlayer ? UiPalette.LocalPlayerPanelBackground : UiPalette.HudPanelBackground,
+            player.IsLocalPlayer);
         Color color = UiPalette.FromEntityColor(player.Color);
         Raylib.DrawRectangleRec(new(bounds.X, bounds.Y, 3, bounds.Height), color);
         int x = (int)bounds.X + UiStyle.SmallGap;
@@ -41,11 +42,12 @@ public static class HudRenderer
         DrawFitted("SCORE " + score, x, 34, width, UiStyle.BodySize, UiPalette.Text);
     }
 
-    private static void DrawPanel(MazeRectangle bounds, Color background)
+    private static void DrawPanel(MazeRectangle bounds, Color background, bool isLocal = false)
     {
         var rectangle = new Rectangle(bounds.X, bounds.Y, bounds.Width, bounds.Height);
         Raylib.DrawRectangleRec(rectangle, background);
-        Raylib.DrawRectangleLinesEx(rectangle, 1, UiPalette.Border);
+        Raylib.DrawRectangleLinesEx(rectangle, isLocal ? 2 : 1,
+            isLocal ? UiPalette.LocalPlayerMarker : UiPalette.Border);
     }
 
     private static void DrawFitted(string text, int x, int y, int width, int size, Color color, float alignment = 0)

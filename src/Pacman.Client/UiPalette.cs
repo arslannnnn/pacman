@@ -36,6 +36,8 @@ public static class UiPalette
     public static readonly Color ButtonHighlightedBackground = new(45, 42, 18, 255);
     public static readonly Color HudPanelBackground = new(16, 21, 32, 255);
     public static readonly Color HudUrgentBackground = new(46, 27, 15, 255);
+    public static readonly Color LocalPlayerMarker = Color.RayWhite;
+    public static readonly Color LocalPlayerPanelBackground = new(25, 32, 48, 255);
 
     public static Color FromEntityColor(GameEntityColor color) => color switch
     {

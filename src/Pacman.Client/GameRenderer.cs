@@ -19,7 +19,7 @@ public sealed class GameRenderer
 
         if (renderData is not null)
         {
-            DrawMaze(renderData, Raylib.GetTime());
+            DrawMaze(renderData, Raylib.GetTime(), localPlayerId);
         }
 
         if (hud is not null)
@@ -58,7 +58,7 @@ public sealed class GameRenderer
         UiText.DrawCentered(text, y, UiStyle.HeadingSize, UiPalette.FromEntityColor(player.Color), screenWidth);
     }
 
-    private static void DrawMaze(MazeRenderData renderData, double animationSeconds)
+    private static void DrawMaze(MazeRenderData renderData, double animationSeconds, Guid? localPlayerId)
     {
         foreach (MazeRectangle wall in renderData.Walls)
         {
@@ -87,9 +87,17 @@ public sealed class GameRenderer
             GhostRenderer.Draw(ghost);
         }
 
-        foreach (PlayerRenderData player in renderData.Players)
+        foreach (PlayerRenderData player in LocalPlayerHighlight.OrderForDrawing(renderData.Players, localPlayerId))
         {
             PacmanRenderer.Draw(player, animationSeconds);
+        }
+
+        if (LocalPlayerHighlight.Build(renderData, localPlayerId) is { } marker)
+        {
+            // Four separated arcs distinguish the local player without changing their identity color.
+            for (int quadrant = 0; quadrant < 4; quadrant++)
+                Raylib.DrawRing(marker.Center, marker.InnerRadius, marker.OuterRadius,
+                    15 + quadrant * 90, 75 + quadrant * 90, 12, UiPalette.LocalPlayerMarker);
         }
     }
 }
