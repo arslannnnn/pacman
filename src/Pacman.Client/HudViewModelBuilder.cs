@@ -14,7 +14,8 @@ public sealed record HudViewModel(
     string Status,
     string RemainingTime,
     HudPlayerViewModel PlayerOne,
-    HudPlayerViewModel PlayerTwo);
+    HudPlayerViewModel PlayerTwo,
+    bool IsTimeLow = false);
 
 public static class HudViewModelBuilder
 {
@@ -41,7 +42,8 @@ public static class HudViewModelBuilder
                 state.Players,
                 colors,
                 GameEntityColor.PlayerTwoSkyBlue,
-                localPlayerId));
+                localPlayerId),
+            state.RemainingTimeMilliseconds is >= 0 and <= 10_000);
     }
 
     public static string FormatRemainingTime(int milliseconds)

@@ -24,7 +24,7 @@ public sealed class GameRenderer
 
         if (hud is not null)
         {
-            DrawHud(hud, screenWidth);
+            HudRenderer.Draw(hud, screenWidth);
         }
     }
 
@@ -91,43 +91,5 @@ public sealed class GameRenderer
         {
             PacmanRenderer.Draw(player, animationSeconds);
         }
-    }
-
-    private static void DrawHud(HudViewModel hud, int screenWidth)
-    {
-        DrawHudPlayer(hud.PlayerOne, "P1", UiStyle.Margin, alignRight: false, screenWidth);
-        DrawHudPlayer(hud.PlayerTwo, "P2", UiStyle.Margin, alignRight: true, screenWidth);
-        UiText.DrawCentered(hud.Status, UiStyle.SmallGap, UiStyle.SmallSize, UiPalette.SecondaryText, screenWidth);
-        UiText.DrawCentered(hud.RemainingTime, 32, UiStyle.HeadingSize, UiPalette.Text, screenWidth);
-        Raylib.DrawLine(
-            0,
-            (int)GameScreenLayout.HudHeight - 1,
-            screenWidth,
-            (int)GameScreenLayout.HudHeight - 1,
-            UiPalette.Border);
-    }
-
-    private static void DrawHudPlayer(
-        HudPlayerViewModel player,
-        string slot,
-        int margin,
-        bool alignRight,
-        int screenWidth)
-    {
-        string ownMarker = player.IsLocalPlayer ? " (YOU)" : string.Empty;
-        string title = $"{slot}{ownMarker}";
-        string score = player.Score?.ToString() ?? "--";
-        string lives = player.Lives?.ToString() ?? "--";
-        string values = $"Score {score}  Lives {lives}";
-        Color color = UiPalette.FromEntityColor(player.Color);
-        int titleX = alignRight
-            ? screenWidth - margin - Raylib.MeasureText(title, UiStyle.SmallSize)
-            : margin;
-        int valuesX = alignRight
-            ? screenWidth - margin - Raylib.MeasureText(values, UiStyle.SmallSize)
-            : margin;
-
-        UiText.Draw(title, titleX, UiStyle.SmallGap, UiStyle.SmallSize, color);
-        UiText.Draw(values, valuesX, 36, UiStyle.SmallSize, color);
     }
 }

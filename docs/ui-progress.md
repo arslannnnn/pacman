@@ -225,3 +225,29 @@ Limitations: visual checks used fixture DTOs, not a manual two-client match.
 No local simulation, networking, controls, server logic or package changes.
 Only the final scheduled slot was available today, so one stage was completed;
 missed days were not compensated with extra commits. Next stage: UI-11.
+
+## UI-11 — Structured game HUD
+
+Completed on 2026-12-09. `HudLayout` and `HudRenderer` replace the inline HUD
+drawing in `GameRenderer` with separate player panels and a centered timer.
+Each player panel has an identity-color accent, the existing YOU marker, a
+clearly labeled score and a separate lives value. Text fits within its own
+region, including large integer values. `HudViewModelBuilder` exposes a
+server-derived low-time flag for 0–10,000 ms; the timer changes color/background
+and displays TIME LOW. Unknown time keeps its placeholder without a warning.
+`UiPalette` owns the new panel colors. The existing 70px HUD strip and maze
+viewport are preserved; no local countdown is introduced.
+
+Added 15 headless cases in `HudPresentationTests`: bounded, symmetric and
+non-overlapping panels over seven widths, centered timer and unchanged maze
+viewport, six warning thresholds, and snapshot reset/unknown-data behavior.
+The 15 relevant existing tests passed before editing. Restore succeeded; build
+had zero warnings/errors; full suite passed twice at 487/487. Diff whitespace
+check passed. Actual Raylib fixture renders were inspected at 800x600 for the
+normal match, low time with a zero-life player, unknown values and maximum
+integer scores/lives/time; labels and values did not overlap.
+
+Limitations: visual checks used fixture DTOs, not a manual two-client match.
+At very narrow widths text is truncated or omitted; broader resizing behavior
+remains UI-19. No server, protocol, game logic, input or dependency changes.
+Publication uses a Moscow-time guard immediately before each commit and push.
