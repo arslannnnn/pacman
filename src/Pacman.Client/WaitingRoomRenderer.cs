@@ -20,7 +20,7 @@ public static class WaitingRoomRenderer
             395, UiStyle.SmallSize, UiPalette.SecondaryText, width);
         if (model.Error is not null)
             UiText.DrawCentered(model.Error, 445, UiStyle.SmallSize, UiPalette.Error, width);
-        UiText.DrawCentered("Click Leave or press L to return to the lobby. Esc exits.",
+        UiText.DrawCentered("Click Leave or press L: lobby | F1: help | Esc: exit",
             height - UiStyle.Gap - UiStyle.CaptionSize, UiStyle.CaptionSize, UiPalette.MutedText, width);
     }
 

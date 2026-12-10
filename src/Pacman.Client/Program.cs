@@ -32,6 +32,7 @@ var leaderboardController = new ClientLeaderboardController(networkClient);
 var gameRenderer = new GameRenderer();
 var roomViewport = new LobbyRoomListViewport();
 var leaderboardRenderer = new LeaderboardRenderer();
+var helpOverlay = new HelpOverlayController();
 Task connectionTask = ConnectForUiAsync(networkClient);
 Task<bool>? lobbyActionTask = null;
 Task<bool>? inputTask = null;
@@ -113,21 +114,31 @@ try
 
         var pointer = Raylib.GetMousePosition();
         bool leftPressed = Raylib.IsMouseButtonPressed(MouseButton.Left);
+        bool escapePressed = Raylib.IsKeyPressed(KeyboardKey.Escape);
+        UiButton helpBack = HelpScreenRenderer.CreateBackButton(screenWidth, screenHeight);
+        bool helpConsumesInput = helpOverlay.HandleInput(
+            togglePressed: Raylib.IsKeyPressed(KeyboardKey.F1),
+            escapePressed: escapePressed,
+            backspacePressed: Raylib.IsKeyPressed(KeyboardKey.Backspace),
+            backClicked: helpOverlay.IsOpen && leftPressed
+                && LobbyPointerInput.Contains(helpBack.Bounds, pointer.X, pointer.Y));
         var roomList = lobbyController.Rooms;
         roomViewport.Synchronize(roomList.Count, lobbyController.SelectedRoomIndex);
-        if (!showLeaderboard && !showMatchResult && !isRunningMatch && waitingRoom is null)
+        if (!helpConsumesInput && !showLeaderboard && !showMatchResult && !isRunningMatch && waitingRoom is null)
         {
             var viewport = roomViewport.GetLayout(roomList.Count, screenWidth).ViewportBounds;
             if (LobbyPointerInput.Contains(viewport, pointer.X, pointer.Y))
                 roomViewport.Scroll(roomList.Count, Raylib.GetMouseWheelMove());
         }
-        LobbyPointerAction pointerAction = !showLeaderboard && !showMatchResult && !isRunningMatch
+        LobbyPointerAction pointerAction = !helpConsumesInput && !showLeaderboard && !showMatchResult && !isRunningMatch
             ? LobbyPointerInput.GetAction(CreateLobbyButtons(), pointer.X, pointer.Y, leftPressed)
             : LobbyPointerAction.None;
 
-        bool escapePressed = Raylib.IsKeyPressed(KeyboardKey.Escape);
-
-        if (showLeaderboard)
+        if (helpConsumesInput)
+        {
+            pendingInput = null;
+        }
+        else if (showLeaderboard)
         {
             pendingInput = null;
 
@@ -230,7 +241,11 @@ try
         Raylib.BeginDrawing();
         Raylib.ClearBackground(UiPalette.Background);
 
-        if (showLeaderboard)
+        if (helpOverlay.IsOpen)
+        {
+            HelpScreenRenderer.Draw(screenWidth, screenHeight, pointer);
+        }
+        else if (showLeaderboard)
         {
             LeaderboardViewModel leaderboard = LeaderboardViewModelBuilder.Build(
                 leaderboardController.State,
@@ -313,12 +328,16 @@ try
             }
 
             UiText.Draw(
-                "Wheel Scroll | Click/Arrows Select | Enter Join | Esc Exit",
+                "Wheel Scroll | Click/Arrows Select | Enter Join | F1 Help | Esc Exit",
                 UiStyle.Margin,
                 screenHeight - UiStyle.Gap - UiStyle.CaptionSize,
                 UiStyle.CaptionSize,
                 UiPalette.MutedText);
         }
+
+        if (!helpOverlay.IsOpen && isRunningMatch && !showLeaderboard && !showMatchResult)
+            UiText.DrawCentered("F1: help | L: leave match | Esc: exit",
+                screenHeight - UiStyle.Gap - UiStyle.CaptionSize, UiStyle.CaptionSize, UiPalette.MutedText, screenWidth);
 
         Raylib.EndDrawing();
     }

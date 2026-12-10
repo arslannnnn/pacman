@@ -23,7 +23,7 @@ public sealed class LeaderboardRenderer
         }
 
         UiText.DrawCentered(
-            "R: refresh   ESC/BACKSPACE: lobby",
+            "R: refresh   ESC/BACKSPACE: lobby   F1: help",
             screenHeight - UiStyle.Margin - UiStyle.SmallSize,
             UiStyle.SmallSize,
             UiPalette.MutedText,

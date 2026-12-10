@@ -39,7 +39,7 @@ public sealed class GameRenderer
         DrawResultPlayer(result.PlayerTwo, 290, screenWidth);
         UiText.DrawCentered(result.ReasonText, 390, UiStyle.BodySize, UiPalette.SecondaryText, screenWidth);
         UiText.DrawCentered(
-            "ENTER: return to lobby   ESC: exit",
+            "ENTER: return to lobby   ESC: exit   F1: help",
             screenHeight - 80,
             UiStyle.BodySize,
             UiPalette.Highlight,

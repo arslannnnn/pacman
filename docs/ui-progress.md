@@ -277,3 +277,30 @@ Limitations: visual checks used fixtures, not a manual two-client match. In a
 shared cell the local sprite may cover the opponent; both sets of statistics
 remain visible in the HUD. No network, server, protocol, input or dependency
 changes. This is today's second stage; UI-13 is for the next scheduled day.
+
+## UI-13 — Controls help screen
+
+Completed on 2026-12-10. Added `HelpOverlayController` and `HelpScreenRenderer`
+with lobby, match and navigation controls. F1 opens help on any screen; F1,
+Escape, Backspace or the existing reusable Back button closes it. `Program`
+consumes opening, visible and closing frames before routing other actions,
+clears queued directional input and blocks room-list scrolling/clicks underneath.
+Network events continue to be processed, so closing help reveals the current
+screen, including results received while help was open. The help screen states
+explicitly that online matches keep running. F1 hints were added to lobby,
+waiting, match, result and Top-Scores screens via `Program`, `GameRenderer`,
+`WaitingRoomRenderer` and `LeaderboardRenderer`.
+
+Added 13 headless cases in `HelpOverlayControllerTests`: normal closed input,
+opening/visible/closing consumption, four close methods, simultaneous F1/Escape,
+reopening, button bounds at four sizes and mouse hit testing. The 35 relevant
+existing input tests passed before editing. Restore succeeded; build had zero
+warnings/errors; full suite passed at 513/513. Raylib fixture renders of help,
+waiting, results and Top-Scores were visually inspected at 800x600, including
+button hover and the added shortcut hints. Diff whitespace check passed.
+
+Limitations: no native keyboard/mouse or two-client walkthrough was performed;
+input routing is covered headlessly and reviewed in Program. Opening help does
+not pause the server or cancel an input already sent. The help content uses the
+current fixed 800x600 layout; broader scaling remains UI-19. No protocol, server,
+game-logic or package changes. Next stage: UI-14 in today's remaining slot.
