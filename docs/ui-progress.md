@@ -304,3 +304,29 @@ input routing is covered headlessly and reviewed in Program. Opening help does
 not pause the server or cancel an input already sent. The help content uses the
 current fixed 800x600 layout; broader scaling remains UI-19. No protocol, server,
 game-logic or package changes. Next stage: UI-14 in today's remaining slot.
+
+## UI-14 — Victory screen
+
+Completed on 2026-12-10. Added `VictoryScreenRenderer` and headless
+`VictoryScreenLayout`, selected by `GameRenderer` only for the existing Win
+outcome. A green victory banner, separate score cards, explicit WINNER badge
+and a dedicated reason panel make the result easier to read. Technical victory
+has a visible label, and either P1 or P2 can receive the winner styling. All
+scores, winner flags, local-player labels and reason text come from the existing
+`MatchResultViewModel`; scores are never compared to infer the winner. Missing
+scores retain placeholders. `UiPalette` centralizes the new green panel fill.
+Enter, Escape and F1 retain their existing actions. Other outcomes retain their
+existing renderer for UI-15; sizes below 640x480 also use the existing fallback.
+
+Added 12 headless cases in `VictoryScreenLayoutTests`: layout containment and
+separation at three sizes, three non-win outcomes, four unsupported sizes, and
+technical wins with lower scores for both player slots. The 15 relevant existing
+result tests passed before editing. Restore succeeded; build had zero warnings
+and errors; full suite passed at 525/525. Diff whitespace check passed. Raylib
+fixture renders were inspected for a normal victory, a P2 technical victory,
+missing scores, maximum score at 640x480, plus unchanged loss/draw screens.
+
+Limitations: visual checks used fixtures, not a manual two-client match. Long
+reason text uses the shared ellipsis fitting rule. No networking, server,
+protocol, game logic or dependencies changed. This is today's second stage;
+UI-15 is reserved for the next scheduled day.

@@ -33,6 +33,9 @@ public sealed class GameRenderer
         int screenWidth,
         int screenHeight)
     {
+        if (VictoryScreenRenderer.TryDraw(result, screenWidth, screenHeight))
+            return;
+
         UiText.DrawCentered(result.OutcomeText, 80, UiStyle.TitleSize, UiPalette.Heading, screenWidth);
         UiText.DrawCentered(result.WinnerText, 145, UiStyle.HeadingSize, UiPalette.SecondaryText, screenWidth);
         DrawResultPlayer(result.PlayerOne, 210, screenWidth);
