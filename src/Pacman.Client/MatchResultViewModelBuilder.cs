@@ -67,7 +67,7 @@ public static class MatchResultViewModelBuilder
                 _ => "Match Finished",
             },
             GetWinnerText(result, winnerId, playerOne, playerTwo),
-            GetReasonText(result?.Reason, technical),
+            GetReasonText(result?.Reason, technical, outcome),
             technical,
             playerOne,
             playerTwo);
@@ -99,15 +99,11 @@ public static class MatchResultViewModelBuilder
         GameResultDto? result,
         Guid? localPlayerId)
     {
+        if (result?.IsDraw == true && localPlayerId is not null)
+            return LocalMatchOutcome.Draw;
+
         if (result is null || localPlayerId is null || result.WinnerPlayerId is null)
         {
-            if (result is not null
-                && localPlayerId is not null
-                && result.IsDraw)
-            {
-                return LocalMatchOutcome.Draw;
-            }
-
             return LocalMatchOutcome.Neutral;
         }
 
@@ -140,11 +136,17 @@ public static class MatchResultViewModelBuilder
         return winnerId is null ? "Winner unavailable" : "Winner: server player";
     }
 
-    private static string GetReasonText(string? reason, bool technical)
+    private static string GetReasonText(string? reason, bool technical, LocalMatchOutcome outcome)
     {
         if (technical)
         {
-            return $"Technical victory: {reason!.ToLowerInvariant()}";
+            string label = outcome switch
+            {
+                LocalMatchOutcome.Win => "Technical victory",
+                LocalMatchOutcome.Lose => "Technical defeat",
+                _ => "Match ended",
+            };
+            return $"{label}: {reason!.ToLowerInvariant()}";
         }
 
         return reason?.ToLowerInvariant() switch

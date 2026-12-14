@@ -3,15 +3,21 @@ using Pacman.Shared;
 
 namespace Pacman.Tests;
 
-public sealed class VictoryScreenLayoutTests
+public sealed class MatchResultScreenLayoutTests
 {
     [Theory]
-    [InlineData(640, 480)]
-    [InlineData(800, 600)]
-    [InlineData(1280, 720)]
-    public void PanelsAndHintsDoNotOverlapAtSupportedSizes(int width, int height)
+    [InlineData(LocalMatchOutcome.Win, 640, 480)]
+    [InlineData(LocalMatchOutcome.Lose, 640, 480)]
+    [InlineData(LocalMatchOutcome.Draw, 640, 480)]
+    [InlineData(LocalMatchOutcome.Win, 800, 600)]
+    [InlineData(LocalMatchOutcome.Lose, 800, 600)]
+    [InlineData(LocalMatchOutcome.Draw, 800, 600)]
+    [InlineData(LocalMatchOutcome.Win, 1280, 720)]
+    [InlineData(LocalMatchOutcome.Lose, 1280, 720)]
+    [InlineData(LocalMatchOutcome.Draw, 1280, 720)]
+    public void PanelsAndHintsDoNotOverlapAtSupportedSizes(LocalMatchOutcome outcome, int width, int height)
     {
-        var layout = Assert.IsType<VictoryScreenLayout>(VictoryScreenLayout.Create(LocalMatchOutcome.Win, width, height));
+        var layout = Assert.IsType<MatchResultScreenLayout>(MatchResultScreenLayout.Create(outcome, width, height));
         foreach (var panel in new[] { layout.Banner, layout.PlayerOne, layout.PlayerTwo, layout.Reason })
         {
             Assert.True(panel.X >= 0 && panel.Y >= 0 && panel.Width > 0 && panel.Height > 0);
@@ -30,12 +36,10 @@ public sealed class VictoryScreenLayoutTests
     }
 
     [Theory]
-    [InlineData(LocalMatchOutcome.Lose)]
-    [InlineData(LocalMatchOutcome.Draw)]
     [InlineData(LocalMatchOutcome.Neutral)]
-    public void NonVictoryResultsKeepExistingRenderer(LocalMatchOutcome outcome)
+    public void NeutralResultsKeepExistingRenderer(LocalMatchOutcome outcome)
     {
-        Assert.Null(VictoryScreenLayout.Create(outcome, 800, 600));
+        Assert.Null(MatchResultScreenLayout.Create(outcome, 800, 600));
     }
 
     [Theory]
@@ -45,7 +49,7 @@ public sealed class VictoryScreenLayoutTests
     [InlineData(800, 479)]
     public void UnsupportedSizesUseFallback(int width, int height)
     {
-        Assert.Null(VictoryScreenLayout.Create(LocalMatchOutcome.Win, width, height));
+        Assert.Null(MatchResultScreenLayout.Create(LocalMatchOutcome.Win, width, height));
     }
 
     [Theory]
@@ -61,13 +65,13 @@ public sealed class VictoryScreenLayoutTests
             [new(one, new(0, 0), "right", secondWins ? 500 : 10, 1, false),
              new(two, new(2, 2), "left", secondWins ? 10 : 500, 1, false)], [], [], 0, result);
         var model = MatchResultViewModelBuilder.Build(result, state, winner);
-        Assert.NotNull(VictoryScreenLayout.Create(model.LocalOutcome, 800, 600));
+        Assert.NotNull(MatchResultScreenLayout.Create(model.LocalOutcome, 800, 600));
         var winningCard = secondWins ? model.PlayerTwo : model.PlayerOne;
         Assert.True(winningCard.IsWinner && winningCard.IsLocalPlayer);
         Assert.Equal(10, winningCard.Score);
         Assert.True(model.IsTechnicalVictory);
         Assert.Contains(reason, model.ReasonText);
-        Assert.Null(VictoryScreenLayout.Create(
+        Assert.NotNull(MatchResultScreenLayout.Create(
             MatchResultViewModelBuilder.Build(result, state, secondWins ? one : two).LocalOutcome, 800, 600));
     }
 }

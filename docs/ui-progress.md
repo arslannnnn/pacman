@@ -330,3 +330,34 @@ Limitations: visual checks used fixtures, not a manual two-client match. Long
 reason text uses the shared ellipsis fitting rule. No networking, server,
 protocol, game logic or dependencies changed. This is today's second stage;
 UI-15 is reserved for the next scheduled day.
+
+## UI-15 — Defeat and draw screens
+
+Completed on 2026-12-14. Generalized `VictoryScreenLayout` and
+`VictoryScreenRenderer` to `MatchResultScreenLayout` and
+`MatchResultScreenRenderer`, sharing the existing score cards and reason panel
+across win, loss and draw. `MatchResultPresentation` selects a red defeat or
+yellow draw banner using centralized palette fills. Cards identify the local
+player, the server-selected winner, DEFEAT or DRAW. Missing scores remain `--`.
+The technical loser now sees "Technical defeat" instead of "Technical victory".
+The server draw flag consistently suppresses winner styling and takes priority
+over any residual winner ID; scores never determine the outcome in the client.
+Enter/Escape/F1 and networking are unchanged.
+
+Changed files: GameRenderer, MatchResultViewModelBuilder, UiPalette, the two
+renamed layout/renderer files, new MatchResultPresentation, renamed/expanded
+MatchResultScreenLayoutTests, new MatchResultPresentationTests, and this report.
+Added 10 presentation cases and six loss/draw layout cases, replacing two
+obsolete non-win fallback expectations (net +14). Tests cover both player slots,
+technical losses despite a higher score, normal losses, server draws despite
+unequal scores or a residual winner ID, missing snapshots, and layout bounds.
+All 27 baseline component tests passed before editing. Restore succeeded;
+build completed with zero warnings/errors; both final full runs passed 539/539.
+Raylib fixture images were inspected for loss, draw, technical P2 defeat,
+missing scores, maximum scores at 640x480, and unchanged victory styling.
+
+Limitations: these are rendered DTO fixtures, not a manual two-client match.
+Neutral/unknown outcomes and dimensions below 640x480 retain the fallback.
+Long reasons use the existing ellipsis rule. No server, shared protocol, game
+logic, database, network client or dependency changes. Next stage: UI-16 in
+today's remaining selected slot, 17:10 Moscow.

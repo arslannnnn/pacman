@@ -31,6 +31,8 @@ public static class UiPalette
     public static readonly Color Pupil = Color.DarkBlue;
     public static readonly Color Win = Color.Green;
     public static readonly Color VictoryPanelBackground = new(14, 36, 26, 255);
+    public static readonly Color LossPanelBackground = new(42, 18, 24, 255);
+    public static readonly Color DrawPanelBackground = new(38, 34, 16, 255);
     public static readonly Color Loss = Color.Red;
     public static readonly Color Draw = Color.Yellow;
     public static readonly Color ButtonBackground = new(22, 26, 34, 255);

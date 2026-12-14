@@ -1,13 +1,13 @@
 namespace Pacman.Client;
 
-public sealed record VictoryScreenLayout(
+public sealed record MatchResultScreenLayout(
     MazeRectangle Banner, MazeRectangle PlayerOne, MazeRectangle PlayerTwo,
     MazeRectangle Reason, int ReturnHintY, int FooterY)
 {
-    public static VictoryScreenLayout? Create(LocalMatchOutcome outcome, int width, int height)
+    public static MatchResultScreenLayout? Create(LocalMatchOutcome outcome, int width, int height)
     {
         // Keep the existing result renderer as a fallback outside this screen's supported size.
-        if (outcome != LocalMatchOutcome.Win || width < 640 || height < 480)
+        if (outcome is not (LocalMatchOutcome.Win or LocalMatchOutcome.Lose or LocalMatchOutcome.Draw) || width < 640 || height < 480)
             return null;
 
         int margin = Math.Min(40, width / 20);
