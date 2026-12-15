@@ -14,6 +14,10 @@ public static class UiPalette
     public static readonly Color Error = Color.Orange;
     public static readonly Color Highlight = Color.Yellow;
     public static readonly Color Border = Color.DarkGray;
+    public static readonly Color LeaderboardHeader = new(28, 34, 48, 255);
+    public static readonly Color LeaderboardRow = new(14, 18, 27, 255);
+    public static readonly Color LeaderboardAlternateRow = new(22, 27, 38, 255);
+    public static readonly Color LeaderboardFirstPlace = new(38, 34, 16, 255);
     public static readonly Color PlayerOne = Color.Yellow;
     public static readonly Color PlayerTwo = Color.SkyBlue;
     public static readonly Color PlayerOutline = new(45, 50, 65, 255);

@@ -361,3 +361,30 @@ Neutral/unknown outcomes and dimensions below 640x480 retain the fallback.
 Long reasons use the existing ellipsis rule. No server, shared protocol, game
 logic, database, network client or dependency changes. Next stage: UI-16 in
 today's remaining selected slot, 17:10 Moscow.
+
+## UI-16 — Top-Scores presentation
+
+Completed on 2026-12-15. Reworked `LeaderboardRenderer` with a contrasting table
+header, alternating row fills, first-place highlighting based on the server rank,
+right-aligned scores, bounded columns and an entry count. Names use existing
+ellipsis fitting; ten-digit integer scores and UTC dates remain visible at
+640x480 and 800x600. `LeaderboardScreenLayout` keeps all ten rows and the footer
+separate. `LeaderboardStatusViewModel` supplies distinct loading, empty and error
+panels with appropriate next-step hints. New table colors live in `UiPalette`.
+The server order, requested limit, input controls and networking are unchanged.
+
+Changed files: LeaderboardRenderer.cs, LeaderboardScreenLayout.cs,
+LeaderboardStatusViewModel.cs, UiPalette.cs, LeaderboardScreenLayoutTests.cs,
+LeaderboardStatusViewModelTests.cs, and this report. Added 12 headless cases:
+three sizes with column/row containment and footer separation, three unsupported
+sizes, two invalid row indices, loading, error, empty results, and preservation
+of server order/ranks, maximum integer scores and UTC conversion. All 16 existing
+leaderboard controller cases passed before editing. Restore succeeded; build
+finished with zero warnings/errors; full suite passed 551/551.
+
+Actual Raylib fixture renders were inspected for ten long names and maximum
+scores, 640x480 layout, loading, empty results and errors. Limitations: no native
+two-client walkthrough; screenshots use fixture DTOs. Windows smaller than
+640x480 show an enlargement hint; broader scaling is UI-19. Mouse controls remain
+UI-17. No backend, network client, protocol, SQLite or package changes. This was
+the only available selected slot today; no missed slots were compensated.

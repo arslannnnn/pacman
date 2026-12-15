@@ -7,45 +7,44 @@ public sealed class LeaderboardRenderer
     public void Draw(LeaderboardViewModel model, int screenWidth, int screenHeight)
     {
         ArgumentNullException.ThrowIfNull(model);
-
         UiText.DrawCentered("TOP SCORES", UiStyle.Margin, UiStyle.TitleSize, UiPalette.AccentHeading, screenWidth);
-
-        if (model.Message is not null)
+        UiText.DrawCentered("Best match scores | Top 10", 64, UiStyle.CaptionSize, UiPalette.SecondaryText, screenWidth);
+        var layout = LeaderboardScreenLayout.Create(screenWidth, screenHeight);
+        if (layout is null)
         {
-            Color messageColor = model.State == ClientLeaderboardState.Error
-                ? UiPalette.Error
-                : UiPalette.SecondaryText;
-            UiText.DrawCentered(model.Message, 260, UiStyle.HeadingSize, messageColor, screenWidth);
+            UiText.DrawCentered("Enlarge the window to view scores.", 110,
+                UiStyle.SmallSize, UiPalette.SecondaryText, screenWidth);
+            return;
         }
+
+        var status = LeaderboardStatusViewModel.Create(model);
+        if (status is not null)
+            DrawStatus(status, model.State, layout, screenWidth);
         else
-        {
-            DrawTable(model.Rows);
-        }
+            DrawTable(model.Rows, layout, screenWidth);
 
-        UiText.DrawCentered(
-            "R: refresh   ESC/BACKSPACE: lobby   F1: help",
-            screenHeight - UiStyle.Margin - UiStyle.SmallSize,
-            UiStyle.SmallSize,
-            UiPalette.MutedText,
-            screenWidth);
+        UiText.DrawCentered("R: refresh   ESC/BACKSPACE: lobby   F1: help",
+            layout.FooterY, UiStyle.SmallSize, UiPalette.MutedText, screenWidth);
     }
 
-    private static void DrawTable(IReadOnlyList<LeaderboardRowViewModel> rows)
+    private static void DrawTable(IReadOnlyList<LeaderboardRowViewModel> rows,
+        LeaderboardScreenLayout layout, int width)
     {
-        const int headerY = 95;
-        const int firstRowY = headerY + UiStyle.SmallSize + UiStyle.Gap;
-        const int rowHeight = UiStyle.SmallSize + UiStyle.Margin;
+        Fill(layout.Header, UiPalette.LeaderboardHeader);
+        Cell("#", layout.Rank, layout.Header, UiPalette.SecondaryText);
+        Cell("PLAYER", layout.Player, layout.Header, UiPalette.SecondaryText);
+        Cell("SCORE", layout.Score, layout.Header, UiPalette.SecondaryText, rightAligned: true);
+        Cell("RESULT", layout.Result, layout.Header, UiPalette.SecondaryText);
+        Cell("DATE (UTC)", layout.Date, layout.Header, UiPalette.SecondaryText);
 
-        UiText.Draw("#", UiStyle.Margin, headerY, UiStyle.SmallSize, UiPalette.MutedText);
-        UiText.Draw("PLAYER", 70, headerY, UiStyle.SmallSize, UiPalette.MutedText);
-        UiText.Draw("SCORE", 390, headerY, UiStyle.SmallSize, UiPalette.MutedText);
-        UiText.Draw("RESULT", 500, headerY, UiStyle.SmallSize, UiPalette.MutedText);
-        UiText.Draw("DATE (UTC)", 635, headerY, UiStyle.SmallSize, UiPalette.MutedText);
-
-        for (int index = 0; index < rows.Count; index++)
+        int count = Math.Min(rows.Count, LeaderboardViewModelBuilder.MaximumVisibleEntries);
+        for (int index = 0; index < count; index++)
         {
-            LeaderboardRowViewModel row = rows[index];
-            int y = firstRowY + (index * rowHeight);
+            var row = rows[index];
+            var bounds = layout.Row(index);
+            bool firstPlace = row.Rank == "1";
+            Fill(bounds, firstPlace ? UiPalette.LeaderboardFirstPlace
+                : index % 2 == 0 ? UiPalette.LeaderboardRow : UiPalette.LeaderboardAlternateRow);
             Color resultColor = row.Result switch
             {
                 "WIN" => UiPalette.Win,
@@ -53,12 +52,37 @@ public sealed class LeaderboardRenderer
                 "DRAW" => UiPalette.Draw,
                 _ => UiPalette.SecondaryText,
             };
-
-            UiText.Draw(row.Rank, UiStyle.Margin, y, UiStyle.SmallSize, UiPalette.Text);
-            UiText.Draw(row.PlayerName, 70, y, UiStyle.SmallSize, UiPalette.Text, 390 - 70 - UiStyle.Gap);
-            UiText.Draw(row.Score, 390, y, UiStyle.SmallSize, UiPalette.Text, 500 - 390 - UiStyle.Gap);
-            UiText.Draw(row.Result, 500, y, UiStyle.SmallSize, resultColor);
-            UiText.Draw(row.FinishedAtUtc, 635, y, UiStyle.CaptionSize, UiPalette.SecondaryText);
+            Cell(row.Rank, layout.Rank, bounds, firstPlace ? UiPalette.Highlight : UiPalette.SecondaryText);
+            Cell(row.PlayerName, layout.Player, bounds, UiPalette.Text, UiStyle.SmallSize);
+            Cell(row.Score, layout.Score, bounds, UiPalette.Text, rightAligned: true);
+            Cell(row.Result, layout.Result, bounds, resultColor);
+            Cell(row.FinishedAtUtc, layout.Date, bounds, UiPalette.SecondaryText);
         }
+        UiText.DrawCentered($"Showing {count} of up to 10 scores", layout.SummaryY,
+            UiStyle.CaptionSize, UiPalette.SecondaryText, width);
+    }
+
+    private static void DrawStatus(LeaderboardStatusViewModel status, ClientLeaderboardState state,
+        LeaderboardScreenLayout layout, int width)
+    {
+        var bounds = new MazeRectangle(layout.Table.X, layout.Table.Y + 32, layout.Table.Width, 180);
+        Fill(bounds, UiPalette.LeaderboardRow);
+        Raylib.DrawRectangleLinesEx(new(bounds.X, bounds.Y, bounds.Width, bounds.Height), 1, UiPalette.Border);
+        Color accent = state == ClientLeaderboardState.Error ? UiPalette.Error : UiPalette.Highlight;
+        UiText.DrawCentered(status.Title, (int)bounds.Y + 30, UiStyle.HeadingSize, accent, width);
+        UiText.DrawCentered(status.Detail, (int)bounds.Y + 78, UiStyle.SmallSize, UiPalette.Text, width);
+        UiText.DrawCentered(status.Hint, (int)bounds.Y + 124, UiStyle.CaptionSize, UiPalette.SecondaryText, width);
+    }
+
+    private static void Fill(MazeRectangle bounds, Color color) =>
+        Raylib.DrawRectangleRec(new(bounds.X, bounds.Y, bounds.Width, bounds.Height), color);
+
+    private static void Cell(string text, MazeRectangle column, MazeRectangle row, Color color,
+        int size = UiStyle.CaptionSize, bool rightAligned = false)
+    {
+        string fitted = UiTextLayout.Fit(text, (int)column.Width, value => Raylib.MeasureText(value, size));
+        int x = (int)column.X;
+        if (rightAligned) x += (int)column.Width - Raylib.MeasureText(fitted, size);
+        UiText.Draw(fitted, x, (int)(row.Y + (row.Height - size) / 2), size, color, (int)column.Width);
     }
 }
