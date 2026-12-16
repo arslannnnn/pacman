@@ -284,41 +284,50 @@ try
             UiText.Draw($"Server: {networkClient.ServerAddress}", UiStyle.Margin, statusY + UiStyle.LineHeight, UiStyle.BodySize, UiPalette.SecondaryText);
             UiText.Draw($"Player name: {launchOptions.ClientName}", UiStyle.Margin, statusY + 2 * UiStyle.LineHeight, UiStyle.BodySize, UiPalette.SecondaryText);
 
-            if (networkClient.ConnectionId is Guid connectionId)
+            var connectionNotice = ConnectionNoticeViewModel.Build(networkClient.State,
+                networkClient.LastError, networkClient.ServerAddress);
+            if (connectionNotice is not null)
             {
-                UiText.Draw($"Connection ID: {connectionId}", UiStyle.Margin, statusY + 3 * UiStyle.LineHeight, UiStyle.SmallSize, UiPalette.SecondaryText);
+                ConnectionNoticeRenderer.Draw(connectionNotice, screenWidth);
             }
-
-            string lobbyMessage = lobbyController.LastError
-                ?? lobbyController.StatusMessage;
-
-            if (!string.IsNullOrEmpty(lobbyMessage))
+            else
             {
-                Color messageColor = lobbyController.LastError is null ? UiPalette.SecondaryText : UiPalette.Error;
-                UiText.Draw(lobbyMessage, UiStyle.Margin, statusY + 4 * UiStyle.LineHeight, UiStyle.SmallSize, messageColor);
-            }
+                if (networkClient.ConnectionId is Guid connectionId)
+                {
+                    UiText.Draw($"Connection ID: {connectionId}", UiStyle.Margin, statusY + 3 * UiStyle.LineHeight, UiStyle.SmallSize, UiPalette.SecondaryText);
+                }
 
-            if (gameStateStore.CurrentRoomId is Guid roomId)
-            {
-                UiText.Draw($"Current room: {roomId}", UiStyle.Margin, statusY + 5 * UiStyle.LineHeight, UiStyle.SmallSize, UiPalette.SecondaryText);
-                UiText.Draw(
-                    $"Player ID: {gameStateStore.PlayerId?.ToString() ?? "pending"}",
-                    UiStyle.Margin,
-                    235,
-                    UiStyle.SmallSize,
-                    UiPalette.SecondaryText);
-                UiText.Draw(
-                    $"Room status: {gameStateStore.RoomStatus ?? "unknown"}",
-                    UiStyle.Margin,
-                    260,
-                    UiStyle.SmallSize,
-                    UiPalette.SecondaryText);
-                UiText.Draw(
-                    $"Snapshot: {gameStateStore.LastSnapshotNumber?.ToString() ?? "none"}",
-                    UiStyle.Margin,
-                    285,
-                    UiStyle.SmallSize,
-                    UiPalette.SecondaryText);
+                string lobbyMessage = lobbyController.LastError
+                    ?? lobbyController.StatusMessage;
+
+                if (!string.IsNullOrEmpty(lobbyMessage))
+                {
+                    Color messageColor = lobbyController.LastError is null ? UiPalette.SecondaryText : UiPalette.Error;
+                    UiText.Draw(lobbyMessage, UiStyle.Margin, statusY + 4 * UiStyle.LineHeight, UiStyle.SmallSize, messageColor);
+                }
+
+                if (gameStateStore.CurrentRoomId is Guid roomId)
+                {
+                    UiText.Draw($"Current room: {roomId}", UiStyle.Margin, statusY + 5 * UiStyle.LineHeight, UiStyle.SmallSize, UiPalette.SecondaryText);
+                    UiText.Draw(
+                        $"Player ID: {gameStateStore.PlayerId?.ToString() ?? "pending"}",
+                        UiStyle.Margin,
+                        235,
+                        UiStyle.SmallSize,
+                        UiPalette.SecondaryText);
+                    UiText.Draw(
+                        $"Room status: {gameStateStore.RoomStatus ?? "unknown"}",
+                        UiStyle.Margin,
+                        260,
+                        UiStyle.SmallSize,
+                        UiPalette.SecondaryText);
+                    UiText.Draw(
+                        $"Snapshot: {gameStateStore.LastSnapshotNumber?.ToString() ?? "none"}",
+                        UiStyle.Margin,
+                        285,
+                        UiStyle.SmallSize,
+                        UiPalette.SecondaryText);
+                }
             }
 
             IReadOnlyList<RoomInfoDto> rooms = lobbyController.Rooms;

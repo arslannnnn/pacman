@@ -419,3 +419,35 @@ mouse/keyboard or two-client walkthrough; input behavior is covered headlessly
 and Program routing reviewed. Sub-640x480 behavior remains for UI-19. No network
 client, protocol, server, game-logic, SQLite or package changes. Next stage is
 UI-18 in today's remaining selected slot, 17:10 Moscow.
+
+## UI-18 — Connection error guidance
+
+Completed on 2026-12-16. Added `ConnectionNoticeViewModel` to translate existing
+network states and known client error messages into a short title, explanation
+and recovery hint. The lobby now shows a bordered `ConnectionNoticeRenderer`
+panel for connection failures/closure, replacing connection IDs and raw error
+text in that area. Address and player name remain visible above it. Known cases
+include connect timeout, handshake timeout, incompatible versions, rejection,
+invalid responses, event queue overload and server closure. Unknown errors use
+generic guidance; arbitrary rejection text is not copied into the panel.
+A persistent line explains that reconnecting requires closing and restarting
+the client. This change adds no retry action or network behavior.
+
+Changed files: Program.cs, UiPalette.cs, ConnectionNoticeViewModel.cs,
+ConnectionNoticeRenderer.cs (including headless ConnectionNoticeLayout),
+ConnectionNoticeTests.cs and this report. Added 18 headless cases for known
+messages, stale error suppression while connecting/connected, missing/unknown
+errors, rejection text handling, disconnection guidance and panel geometry at
+three widths. All 49 baseline network/lobby tests passed before editing.
+Restore succeeded; build completed with zero warnings/errors; full suite passed
+582/582. Raylib fixture renders were inspected for connect/handshake timeout,
+version mismatch, rejection, server closure and generic failure at 800x600.
+
+Limitations: no native two-client walkthrough was performed. Classification
+uses the existing network client's message strings because no structured error
+kind is exposed; unfamiliar messages get generic guidance. Socket failures do
+not identify DNS/refusal separately. The panel appears in the lobby; help,
+results and Top-Scores retain their screen priority. Width fitting uses the
+existing ellipsis rule; broader scaling is UI-19. No network client, server,
+shared protocol, game logic, SQLite or package changes. This is today's second
+stage; UI-19 is reserved for the next selected day.

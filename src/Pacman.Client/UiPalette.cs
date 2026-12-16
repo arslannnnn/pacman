@@ -12,6 +12,7 @@ public static class UiPalette
     public static readonly Color Heading = Color.RayWhite;
     public static readonly Color AccentHeading = Color.Yellow;
     public static readonly Color Error = Color.Orange;
+    public static readonly Color ConnectionNoticeBackground = new(35, 25, 18, 255);
     public static readonly Color Highlight = Color.Yellow;
     public static readonly Color Border = Color.DarkGray;
     public static readonly Color LeaderboardHeader = new(28, 34, 48, 255);
