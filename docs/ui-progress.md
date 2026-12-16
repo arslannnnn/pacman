@@ -388,3 +388,34 @@ two-client walkthrough; screenshots use fixture DTOs. Windows smaller than
 640x480 show an enlargement hint; broader scaling is UI-19. Mouse controls remain
 UI-17. No backend, network client, protocol, SQLite or package changes. This was
 the only available selected slot today; no missed slots were compensated.
+
+## UI-17 — Mouse controls for Top-Scores
+
+Completed on 2026-12-16. Added `LeaderboardControls`, reusing `UiButton` and the
+existing hit-test geometry for Refresh and Back to lobby. Program routes mouse
+clicks and R/Escape/Backspace through one action selection and the existing
+leaderboard request. Back has priority when inputs coincide and remains usable
+while a request is pending. Refresh is disabled during loading, an active send,
+or disconnection; loading replaces its label. Help consumes both opening and
+closing frames so clicks cannot reach the leaderboard underneath. Error hints
+no longer suggest retry when the refresh control is unavailable.
+
+Changed files: Program.cs, LeaderboardRenderer.cs, LeaderboardControls.cs,
+LeaderboardScreenLayout.cs, LeaderboardStatusViewModel.cs,
+LeaderboardControlsTests.cs, LeaderboardScreenLayoutTests.cs and this report.
+The table reserves room for controls down to 640x480 (24-pixel rows there);
+800x600 retains its existing row size. The footer describes mouse/back/help.
+Added 13 headless cases covering layout separation at three sizes, hover and
+outside clicks, pending/disconnected controls, back priority, help blocking,
+mouse/keyboard requests through the real controller with a fake sender,
+duplicate request suppression, response re-enabling, retry after errors and
+unavailable retry hints. All 37 baseline related tests passed before editing.
+Restore succeeded; build had zero warnings/errors; final full suite passed
+564/564 twice before publication.
+
+Raylib fixture images were checked for refresh/back hover, disabled loading and
+disconnected controls, and a full ten-row 640x480 table. Limitations: no native
+mouse/keyboard or two-client walkthrough; input behavior is covered headlessly
+and Program routing reviewed. Sub-640x480 behavior remains for UI-19. No network
+client, protocol, server, game-logic, SQLite or package changes. Next stage is
+UI-18 in today's remaining selected slot, 17:10 Moscow.

@@ -1,10 +1,12 @@
+using System.Numerics;
 using Raylib_cs;
 
 namespace Pacman.Client;
 
 public sealed class LeaderboardRenderer
 {
-    public void Draw(LeaderboardViewModel model, int screenWidth, int screenHeight)
+    public void Draw(LeaderboardViewModel model, int screenWidth, int screenHeight,
+        LeaderboardControls? controls = null, Vector2? pointer = null)
     {
         ArgumentNullException.ThrowIfNull(model);
         UiText.DrawCentered("TOP SCORES", UiStyle.Margin, UiStyle.TitleSize, UiPalette.AccentHeading, screenWidth);
@@ -17,13 +19,18 @@ public sealed class LeaderboardRenderer
             return;
         }
 
-        var status = LeaderboardStatusViewModel.Create(model);
+        controls ??= LeaderboardControls.Create(screenWidth, screenHeight, connected: true,
+            requestPending: model.State == ClientLeaderboardState.Loading);
+        var status = LeaderboardStatusViewModel.Create(model, canRetry: controls.Refresh.Enabled);
         if (status is not null)
             DrawStatus(status, model.State, layout, screenWidth);
         else
             DrawTable(model.Rows, layout, screenWidth);
 
-        UiText.DrawCentered("R: refresh   ESC/BACKSPACE: lobby   F1: help",
+        foreach (UiButton button in new[] { controls.Refresh, controls.Back })
+            button.Draw(pointer is Vector2 position && LobbyPointerInput.Contains(button.Bounds, position.X, position.Y));
+
+        UiText.DrawCentered("Click a button | Backspace: lobby | F1: help",
             layout.FooterY, UiStyle.SmallSize, UiPalette.MutedText, screenWidth);
     }
 

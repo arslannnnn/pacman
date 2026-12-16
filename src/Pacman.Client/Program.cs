@@ -133,6 +133,12 @@ try
         LobbyPointerAction pointerAction = !helpConsumesInput && !showLeaderboard && !showMatchResult && !isRunningMatch
             ? LobbyPointerInput.GetAction(CreateLobbyButtons(), pointer.X, pointer.Y, leftPressed)
             : LobbyPointerAction.None;
+        LeaderboardAction leaderboardAction = showLeaderboard
+            ? CreateLeaderboardControls().GetAction(pointer.X, pointer.Y, leftPressed,
+                refreshPressed: Raylib.IsKeyPressed(KeyboardKey.R),
+                backPressed: escapePressed || Raylib.IsKeyPressed(KeyboardKey.Backspace),
+                inputBlocked: helpConsumesInput)
+            : LeaderboardAction.None;
 
         if (helpConsumesInput)
         {
@@ -141,13 +147,11 @@ try
         else if (showLeaderboard)
         {
             pendingInput = null;
-
-            if (escapePressed || Raylib.IsKeyPressed(KeyboardKey.Backspace))
+            if (leaderboardAction == LeaderboardAction.Back)
             {
                 showLeaderboard = false;
             }
-            else if (leaderboardActionTask is null
-                && Raylib.IsKeyPressed(KeyboardKey.R))
+            else if (leaderboardAction == LeaderboardAction.Refresh)
             {
                 leaderboardActionTask = leaderboardController.RequestTopAsync();
             }
@@ -251,7 +255,7 @@ try
                 leaderboardController.State,
                 leaderboardController.Entries,
                 leaderboardController.LastError);
-            leaderboardRenderer.Draw(leaderboard, screenWidth, screenHeight);
+            leaderboardRenderer.Draw(leaderboard, screenWidth, screenHeight, CreateLeaderboardControls(), pointer);
         }
         else if (showMatchResult && matchResult is not null)
         {
@@ -357,6 +361,11 @@ finally
 }
 
 return 0;
+
+LeaderboardControls CreateLeaderboardControls() => LeaderboardControls.Create(screenWidth, screenHeight,
+    connected: networkClient.State == NetworkConnectionState.Connected,
+    requestPending: leaderboardController.IsRequestPending,
+    actionPending: leaderboardActionTask is not null);
 
 UiButton[] CreateLobbyButtons()
 {

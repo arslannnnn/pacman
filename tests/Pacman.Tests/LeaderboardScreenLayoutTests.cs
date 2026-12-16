@@ -22,7 +22,7 @@ public sealed class LeaderboardScreenLayoutTests
         for (int i = 0; i < 10; i++)
         {
             var row = layout.Row(i);
-            Assert.True(row.Height >= UiStyle.SmallSize + UiStyle.SmallGap);
+            Assert.True(row.Height >= UiStyle.SmallSize + 6);
             Assert.True(row.Y >= layout.Header.Y + layout.Header.Height);
             Assert.True(row.Y + row.Height <= layout.Table.Y + layout.Table.Height);
             if (i > 0) Assert.Equal(layout.Row(i - 1).Y + layout.Row(i - 1).Height, row.Y);

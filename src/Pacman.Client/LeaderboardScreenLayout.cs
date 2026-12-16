@@ -11,7 +11,7 @@ public sealed record LeaderboardScreenLayout(
 
         const int headerY = 96;
         const int headerHeight = 32;
-        int rowHeight = Math.Min(36, (height - 200) / LeaderboardViewModelBuilder.MaximumVisibleEntries);
+        int rowHeight = Math.Min(36, (height - 240) / LeaderboardViewModelBuilder.MaximumVisibleEntries);
         int tableWidth = width - 2 * UiStyle.Margin;
         int x = UiStyle.Margin + UiStyle.Gap;
         const int rankWidth = 40, scoreWidth = 130, resultWidth = 80, dateWidth = 132;
