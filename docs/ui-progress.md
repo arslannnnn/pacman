@@ -451,3 +451,34 @@ results and Top-Scores retain their screen priority. Width fitting uses the
 existing ellipsis rule; broader scaling is UI-19. No network client, server,
 shared protocol, game logic, SQLite or package changes. This is today's second
 stage; UI-19 is reserved for the next selected day.
+
+## UI-19 — Resizable UI canvas
+
+Completed on 2026-12-19. Program now opens a resizable window with a 640x480
+minimum and renders the existing 800x600 interface through `UiCanvas`. The
+headless `UiViewport` centers and scales the canvas uniformly, leaving black
+bars where the window aspect ratio differs. Every existing screen shares the
+same transform; maze geometry and server coordinates are unchanged. Pointer
+coordinates are transformed back before all button, room-row and wheel hit
+tests, and points in the bars cannot interact. `UiText` uses the canvas width
+while drawing so text fitting is independent of the physical window width.
+The render target is reused and released before closing Raylib. Bilinear
+filtering prevents thin text strokes disappearing when reducing the canvas.
+
+Changed files: Program.cs, UiText.cs, new UiCanvas.cs, new UiViewport.cs,
+new UiViewportTests.cs and this report. Added 17 headless cases for centered
+aspect-preserving geometry, fractional sizes, button hit tests after scaling,
+bar/boundary rejection, zero/invalid window dimensions and non-finite pointers.
+Restore succeeded; build had zero warnings/errors; final full tests passed
+599/599 twice. The installed default SDK is now 11.0.101; all projects still
+target net10.0, with no package or project changes.
+
+The external Raylib harness exercised the actual UiCanvas at 640x480,
+1280x720 and 800x900 with help, scores, maze and result screens. Captures confirm
+scaling and letterboxing. Limitations: no native interactive resize/mouse or
+two-client walkthrough; input mapping is tested headlessly. UI is scaled as a
+whole rather than reflowed; small windows reduce text size and large windows
+magnify the fixed-resolution canvas. No fullscreen shortcut or DPI-specific
+mode is introduced. Backend, protocol, SQLite and network client are unchanged.
+Only the 17:10 slot remained when this delayed run started; no missed work was
+compensated. UI-20 is next on a later selected day.

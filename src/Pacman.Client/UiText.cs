@@ -5,9 +5,10 @@ namespace Pacman.Client;
 /// <summary>All UI text uses Raylib's built-in font, with shared fitting rules.</summary>
 public static class UiText
 {
+    internal static int? CanvasWidth { get; set; }
     public static void Draw(string text, int x, int y, int size, Color color, int? maxWidth = null)
     {
-        string fitted = Fit(text, size, maxWidth ?? Raylib.GetScreenWidth() - x - UiStyle.Margin);
+        string fitted = Fit(text, size, maxWidth ?? (CanvasWidth ?? Raylib.GetScreenWidth()) - x - UiStyle.Margin);
         Raylib.DrawText(fitted, x, y, size, color);
     }
 

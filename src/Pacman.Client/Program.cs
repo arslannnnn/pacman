@@ -3,8 +3,8 @@ using Pacman.Client;
 using Pacman.Shared;
 using Raylib_cs;
 
-const int screenWidth = 800;
-const int screenHeight = 600;
+const int screenWidth = UiViewport.DesignWidth;
+const int screenHeight = UiViewport.DesignHeight;
 
 ClientLaunchOptions launchOptions;
 
@@ -43,12 +43,15 @@ string statusText = "Connecting";
 bool showLeaderboard = false;
 bool closeRequested = false;
 
+Raylib.SetConfigFlags(ConfigFlags.ResizableWindow);
 Raylib.InitWindow(
     screenWidth,
     screenHeight,
     $"Pac-Man PvP Race — {launchOptions.ClientName}");
 Raylib.SetExitKey(KeyboardKey.Null);
 Raylib.SetTargetFPS(60);
+Raylib.SetWindowMinSize(640, 480);
+var uiCanvas = new UiCanvas();
 
 try
 {
@@ -112,7 +115,8 @@ try
             gameStateStore.ConnectionState, gameStateStore.CurrentRoomId, gameStateStore.RoomStatus,
             showMatchResult, lobbyController.PendingAction, lobbyController.LastError);
 
-        var pointer = Raylib.GetMousePosition();
+        var viewportTransform = UiViewport.Create(Raylib.GetScreenWidth(), Raylib.GetScreenHeight());
+        var pointer = viewportTransform.ToCanvas(Raylib.GetMousePosition());
         bool leftPressed = Raylib.IsMouseButtonPressed(MouseButton.Left);
         bool escapePressed = Raylib.IsKeyPressed(KeyboardKey.Escape);
         UiButton helpBack = HelpScreenRenderer.CreateBackButton(screenWidth, screenHeight);
@@ -242,7 +246,7 @@ try
         waitingRoom = WaitingRoomViewModel.Build(
             gameStateStore.ConnectionState, gameStateStore.CurrentRoomId, gameStateStore.RoomStatus,
             gameStateStore.HasGameOverReceived, lobbyController.PendingAction, lobbyController.LastError);
-        Raylib.BeginDrawing();
+        uiCanvas.BeginFrame();
         Raylib.ClearBackground(UiPalette.Background);
 
         if (helpOverlay.IsOpen)
@@ -352,7 +356,7 @@ try
             UiText.DrawCentered("F1: help | L: leave match | Esc: exit",
                 screenHeight - UiStyle.Gap - UiStyle.CaptionSize, UiStyle.CaptionSize, UiPalette.MutedText, screenWidth);
 
-        Raylib.EndDrawing();
+        uiCanvas.EndFrame(viewportTransform);
     }
 }
 finally
@@ -366,6 +370,7 @@ finally
 
     await networkClient.DisposeAsync();
     await connectionTask;
+    uiCanvas.Dispose();
     Raylib.CloseWindow();
 }
 
