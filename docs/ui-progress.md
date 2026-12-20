@@ -482,3 +482,28 @@ magnify the fixed-resolution canvas. No fullscreen shortcut or DPI-specific
 mode is introduced. Backend, protocol, SQLite and network client are unchanged.
 Only the 17:10 slot remained when this delayed run started; no missed work was
 compensated. UI-20 is next on a later selected day.
+
+## UI-20 — Cross-component headless regressions
+
+Completed on 2026-12-20. Added 12 headless regression cases that exercise
+existing visual components together. Scaled room selection is checked at four
+window sizes, including fractional scaling, with empty/short/scrolling lists,
+row gaps, scrollbar bounds, list shrinkage and revealing a new selection.
+Snapshot-to-character checks cover square, wide, tall and single-cell maps,
+all directions plus an unknown direction, multiple animation phases, and the
+local-player ring staying inside its source cell. Preparing visuals must not
+mutate the source DTO; clearing prepared arrays must not corrupt either the
+snapshot or a subsequent preparation. Nonempty/count assertions ensure these
+checks cannot pass just because preparation silently dropped the entities.
+
+Changed files: new ScaledRoomListRegressionTests.cs, new
+VisualPipelineRegressionTests.cs and this report. Restore succeeded; build had
+zero warnings/errors; final full suite passed 611/611 twice before publication.
+This stage changes tests and documentation only, with no production code,
+backend, network client, protocol, SQLite or package changes.
+
+Limitations: these tests exercise geometry and model composition without a
+Raylib window; they do not prove native input routing, pixel appearance or
+two-client gameplay. Real application screenshots remain for UI-21. Today's
+first selected slot (15:10) was delayed until 15:45; the remaining selected
+slot is 17:10 Moscow. Progress: 20/25 stages after publication.
