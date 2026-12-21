@@ -49,7 +49,7 @@ public static class LeaderboardViewModelBuilder
     {
         string name = string.IsNullOrWhiteSpace(entry.PlayerName)
             ? "--"
-            : Truncate(entry.PlayerName, MaximumVisibleNameLength);
+            : UiTextLayout.Fit(entry.PlayerName, MaximumVisibleNameLength, static text => text.Length);
         string result = entry.Result?.ToLowerInvariant() switch
         {
             "win" => "WIN",
@@ -66,15 +66,5 @@ public static class LeaderboardViewModelBuilder
             entry.FinishedAtUtc.ToUniversalTime().ToString(
                 "yyyy-MM-dd",
                 CultureInfo.InvariantCulture));
-    }
-
-    private static string Truncate(string value, int maximumLength)
-    {
-        if (value.Length <= maximumLength)
-        {
-            return value;
-        }
-
-        return value[..(maximumLength - 3)] + "...";
     }
 }

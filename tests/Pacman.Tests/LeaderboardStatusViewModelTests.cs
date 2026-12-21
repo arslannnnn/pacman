@@ -49,6 +49,31 @@ public sealed class LeaderboardStatusViewModelTests
         Assert.Equal(60, entries[0].PlayerName.Length);
     }
 
+    [Theory]
+    [InlineData("😀")]
+    [InlineData("e\u0301")]
+    [InlineData("👩‍🚀")]
+    public void NameLimitKeepsWholeTextElementsAtTheEllipsis(string cluster)
+    {
+        string prefix = new('a', 20);
+        string name = prefix + cluster + "tail";
+        var entry = Entries()[0] with { PlayerName = name };
+
+        var model = LeaderboardViewModelBuilder.Build(ClientLeaderboardState.Ready, [entry], null);
+
+        Assert.Equal(prefix + "...", Assert.Single(model.Rows).PlayerName);
+        Assert.Equal(name, entry.PlayerName);
+    }
+
+    [Fact]
+    public void NameExactlyAtLimitRetainsFinalSurrogatePair()
+    {
+        string name = new string('a', 22) + "😀";
+        var entry = Entries()[0] with { PlayerName = name };
+        var model = LeaderboardViewModelBuilder.Build(ClientLeaderboardState.Ready, [entry], null);
+        Assert.Equal(name, Assert.Single(model.Rows).PlayerName);
+    }
+
     private static LeaderboardEntryDto[] Entries() =>
     [
         new(7, new string('W', 60), int.MaxValue, "loss", new(2026, 12, 15, 1, 0, 0, TimeSpan.FromHours(3))),

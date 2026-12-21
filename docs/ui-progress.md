@@ -518,3 +518,14 @@ GuideTwo as P1, so the guide explains how to identify yourself by the ring
 and YOU label. The captures cover the lobby through the start of play.
 Results and ranking instructions were checked against the client source.
 This documentation change adds no runtime code or unit tests.
+
+## UI-22 — UI review and leaderboard name boundaries
+
+Reviewed lobby selection, match navigation, HUD and leaderboard formatting.
+The leaderboard cut names at a raw UTF-16 offset before measuring the column.
+It now uses the shared text fitting routine for the 24-unit limit so a cut
+cannot split a surrogate pair, a combining accent or a joined emoji. Four
+headless cases cover the boundary and unchanged source names. The built-in
+font still determines which glyphs appear. Follow-up findings include a
+keyboard-only result action, hidden room selection after scrolling and a
+missing indication when a player drops out of play.
