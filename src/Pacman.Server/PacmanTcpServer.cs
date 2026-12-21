@@ -39,7 +39,8 @@ public sealed class PacmanTcpServer : IAsyncDisposable
         TimeSpan? handshakeTimeout = null,
         TimeSpan? idleTimeout = null,
         IMatchResultRepository? resultRepository = null,
-        LeaderboardRepository? leaderboardRepository = null)
+        LeaderboardRepository? leaderboardRepository = null,
+        AchievementRepository? achievementRepository = null)
     {
         ArgumentNullException.ThrowIfNull(address);
 
@@ -63,7 +64,8 @@ public sealed class PacmanTcpServer : IAsyncDisposable
             matchManager,
             log: log,
             resultRepository: resultRepository,
-            leaderboardRepository: leaderboardRepository);
+            leaderboardRepository: leaderboardRepository,
+            achievementRepository: achievementRepository);
     }
 
     public IPEndPoint? LocalEndPoint => _localEndPoint;

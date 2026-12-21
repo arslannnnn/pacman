@@ -14,14 +14,16 @@ public static class HelpScreenRenderer
         ("Mouse", "Select / use buttons"),
         ("Wheel", "Scroll room list"),
         ("T", "Open Top-Scores"),
+        ("G", "Open Achievements"),
     ];
     private static readonly (string Keys, string Action)[] OtherControls =
     [
         ("WASD / arrows", "Move during a match"),
         ("L", "Leave room / match"),
         ("Enter", "Result: return to lobby"),
-        ("R", "Top-Scores: refresh"),
-        ("Esc/Backspace", "Top-Scores: return"),
+        ("T / G screens", "Scores / Achievements"),
+        ("R", "Refresh current list"),
+        ("Esc/Backspace", "Return to lobby"),
         ("F1 / Esc", "Close this help"),
         ("Esc", "Other screens: exit"),
     ];
@@ -55,7 +57,7 @@ public static class HelpScreenRenderer
         UiText.Draw(heading, x + UiStyle.Gap, 164, UiStyle.SmallSize, UiPalette.Heading, width - 2 * UiStyle.Gap);
         for (int i = 0; i < controls.Count; i++)
         {
-            int y = 214 + i * 36;
+            int y = 206 + i * 35;
             int keyWidth = Math.Min(132, Math.Max(0, width / 2));
             UiText.Draw(controls[i].Keys, x + UiStyle.Gap, y, UiStyle.CaptionSize, UiPalette.Highlight, keyWidth - UiStyle.SmallGap);
             UiText.Draw(controls[i].Action, x + UiStyle.Gap + keyWidth, y, UiStyle.CaptionSize,

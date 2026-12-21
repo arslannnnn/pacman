@@ -19,4 +19,5 @@ public static class ProtocolErrorCodes
     public const string InputRejected = "input_rejected";
     public const string InvalidLimit = "invalid_limit";
     public const string LeaderboardUnavailable = "leaderboard_unavailable";
+    public const string AchievementsUnavailable = "achievements_unavailable";
 }

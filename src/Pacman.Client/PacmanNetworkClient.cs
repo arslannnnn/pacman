@@ -7,6 +7,7 @@ namespace Pacman.Client;
 public sealed class PacmanNetworkClient :
     IClientInputSender,
     IClientLeaderboardSender,
+    IClientAchievementsSender,
     IAsyncDisposable
 {
     private readonly PacmanNetworkClientOptions _options;

@@ -29,6 +29,8 @@ public static class MessageTypes
     public const string GameOver = "game_over";
     public const string GetLeaderboard = "get_leaderboard";
     public const string Leaderboard = "leaderboard";
+    public const string GetAchievements = "get_achievements";
+    public const string Achievements = "achievements";
 }
 
 public sealed record HelloMessage(int ProtocolVersion, string ClientName) : ProtocolMessage

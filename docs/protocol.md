@@ -77,6 +77,31 @@
 
 Результаты отсортированы по `score DESC`, затем `finished_at_utc ASC`, затем `id ASC`. Одинаковые имена не объединяются. Сервер читает актуальные данные для каждого запроса без кэша.
 
+## Достижения
+
+После `hello → welcome` клиент может запросить прогресс по тому же TCP-соединению независимо от комнаты. Интерфейс предлагает запрос только в лобби. До handshake сервер отвечает `expected_hello` и закрывает соединение. Запрос содержит ровно одно поле. Дополнительные поля, в том числе имя, идентификатор игрока, счёт или прогресс, приводят к `invalid_message` и закрытию соединения.
+
+```json
+{"type":"get_achievements"}
+```
+
+Сервер использует `hello.clientName` текущей сессии. Имена сравниваются точно, с учётом регистра и пробелов. Авторизации нет, одинаковые имена имеют общий прогресс. Пример ответа после одной победы со счётом 120 очков
+
+```json
+{
+  "type": "achievements",
+  "entries": [
+    {"id":"first_victory","title":"First Victory","description":"Win your first match","current":1,"target":1,"unlocked":true},
+    {"id":"collector","title":"Collector","description":"Score 100 points in one match","current":120,"target":100,"unlocked":true},
+    {"id":"expert_collector","title":"Expert Collector","description":"Score 500 points in one match","current":120,"target":500,"unlocked":false},
+    {"id":"experienced_player","title":"Experienced Player","description":"Finish 3 matches","current":1,"target":3,"unlocked":false},
+    {"id":"champion","title":"Champion","description":"Win 3 matches","current":1,"target":3,"unlocked":false}
+  ]
+}
+```
+
+В ответе всегда пять записей. Без сохранённых результатов во всех записях `current = 0` и `unlocked = false`. Сервер возвращает фактический прогресс без ограничения значением `target`. [Правила подсчёта](achievements.md) основаны только на сохранённых результатах.
+
 ## Таймаут входящей активности
 
 После успешного `hello → welcome` сервер ожидает следующее полное корректное входящее сообщение не более 60 секунд. Значение настраивается при создании сервера. Каждый полностью принятый `ping`, `player_input`, `get_leaderboard` или другой допустимый кадр начинает новый интервал ожидания.
@@ -238,6 +263,7 @@
 | `input_rejected` | Корректное направление отправлено вне Running-матча или команда не принадлежит участнику комнаты | Сохраняется |
 | `invalid_limit` | Целочисленный `limit` в `get_leaderboard` находится вне диапазона 1…100 | Сохраняется |
 | `leaderboard_unavailable` | SQLite временно недоступна или сохранённые данные рейтинга не могут быть безопасно прочитаны | Сохраняется |
+| `achievements_unavailable` | Сервер не смог прочитать прогресс достижений из SQLite | Сохраняется |
 
 Строка, не являющаяся GUID в `join_room`, является нарушением схемы и даёт `invalid_message`; корректный, но неизвестный GUID даёт `room_not_found`. Аналогично лишние `playerId`, координаты, счёт или жизни в `player_input` считаются нарушением схемы: команда не применяется, отправляется `invalid_message`, затем соединение закрывается. Идентификатор управляемого игрока всегда определяется сервером по TCP-сессии.
 

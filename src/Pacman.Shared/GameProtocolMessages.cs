@@ -73,3 +73,13 @@ public sealed record LeaderboardMessage(LeaderboardEntryDto[] Entries) : Protoco
 {
     public override string Type => MessageTypes.Leaderboard;
 }
+
+public sealed record GetAchievementsMessage : ProtocolMessage
+{
+    public override string Type => MessageTypes.GetAchievements;
+}
+
+public sealed record AchievementsMessage(AchievementEntryDto[] Entries) : ProtocolMessage
+{
+    public override string Type => MessageTypes.Achievements;
+}

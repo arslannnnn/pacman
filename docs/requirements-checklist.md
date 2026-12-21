@@ -1,6 +1,6 @@
 # Проверка требований проекта
 
-Дата повторного аудита: **21 декабря 2026 года**. Ветка `main` содержит 50 коммитов; в текущем рабочем дереве проходят 630 тестов.
+Проверка **21 декабря 2026 года**. За основу взята версия `54d71e9` с 630 тестами. Для достижений добавлено 28 тестов.
 
 Статусы:
 
@@ -22,11 +22,12 @@
 | Handshake, heartbeat и таймауты | Реализовано | `hello/welcome`, handshake 5 с, idle timeout 60 с и `ping/pong`: [PacmanTcpServer.cs](../src/Pacman.Server/PacmanTcpServer.cs), [PacmanNetworkClient.cs](../src/Pacman.Client/PacmanNetworkClient.cs), [HandshakeTimeoutTests.cs](../tests/Pacman.Tests/HandshakeTimeoutTests.cs), [IdleTimeoutTests.cs](../tests/Pacman.Tests/IdleTimeoutTests.cs). |
 | Полностью работающий матч | Реализовано | Движение, общие точки, очки, призраки, жизни и причины завершения покрыты тестами `GameEngine*`, [GhostCollisionTests.cs](../tests/Pacman.Tests/GhostCollisionTests.cs) и [FullMatchEndToEndTests.cs](../tests/Pacman.Tests/FullMatchEndToEndTests.cs). |
 | Несколько одновременных матчей | Реализовано | [MatchManager.cs](../src/Pacman.Server/MatchManager.cs); четыре клиента и две комнаты проверяются в `TwoConcurrentRoomsRemainIsolatedWhenOneMatchFinishes` и `TwoMatchesWithFourClientsRemainIsolated`. |
-| Графический клиент | Реализовано; финальный live-прогон требуется перед защитой | Raylib-cs 8.1.0, лобби, поле, персонажи, HUD, результат и Top-Scores находятся в [Pacman.Client](../src/Pacman.Client). Второй участник завершил UI-полировку; этапы и визуальные проверки зафиксированы в [ui-progress.md](ui-progress.md). После последних UI-изменений полный live-прогон двух клиентов не повторялся. |
+| Графический клиент | Реализовано | В WSLg проверены два окна [Pacman.Client](../src/Pacman.Client) с локальным сервером и временной БД. Сценарий включал лобби, ожидание, матч, техническую победу, возврат, Top-Scores, F1 и достижения при 800×600 и 640×480. История UI-этапов приведена в [ui-progress.md](ui-progress.md). |
 | Клиент не рассчитывает игровое состояние | Реализовано | [ClientGameStateStore.cs](../src/Pacman.Client/ClientGameStateStore.cs) хранит серверные DTO; [GameRenderer.cs](../src/Pacman.Client/GameRenderer.cs) только рисует; клиент не ссылается на `Pacman.GameLogic`. |
 | SQLite и сохранение результатов | Реализовано | Схема — [ScoreDatabase.cs](../src/Pacman.Server/ScoreDatabase.cs); атомарное сохранение — [MatchResultRepository.cs](../src/Pacman.Server/MatchResultRepository.cs); интеграции — [MatchResultPersistenceIntegrationTests.cs](../tests/Pacman.Tests/MatchResultPersistenceIntegrationTests.cs). |
 | Top-Scores | Реализовано | [LeaderboardRepository.cs](../src/Pacman.Server/LeaderboardRepository.cs), сетевые DTO и запрос, экран клиента; тесты — [LeaderboardRepositoryTests.cs](../tests/Pacman.Tests/LeaderboardRepositoryTests.cs) и [LeaderboardNetworkIntegrationTests.cs](../tests/Pacman.Tests/LeaderboardNetworkIntegrationTests.cs). |
-| Автоматические тесты | Реализовано | Один xUnit-проект [Pacman.Tests](../tests/Pacman.Tests/Pacman.Tests.csproj), 630 тестов, включая raw-Socket, client/server, SQLite E2E и регрессию управления после респауна. Команды — в [README.md](../README.md) и [end-to-end-testing.md](end-to-end-testing.md). |
+| Достижения | Реализовано | [Пять достижений](achievements.md) по сохранённым результатам. [Сервер](../src/Pacman.Server/AchievementRepository.cs) вычисляет прогресс по имени сессии. В лобби доступны клавиша G и кнопка Achievements. |
+| Автоматические тесты | Реализовано | 658 тестов в [Pacman.Tests](../tests/Pacman.Tests/Pacman.Tests.csproj), включая [SQLite и TCP для достижений](../tests/Pacman.Tests/AchievementTests.cs) и [навигацию клиента](../tests/Pacman.Tests/ClientAchievementsControllerTests.cs). Команды приведены в [README.md](../README.md). |
 | Документация архитектуры, правил и протокола | Реализовано | [architecture.md](architecture.md), [protocol.md](protocol.md), [game-rules.md](game-rules.md), [match-lifecycle.md](match-lifecycle.md), [top-scores.md](top-scores.md), [end-to-end-testing.md](end-to-end-testing.md). |
 
 ## Комплектация решения
@@ -42,13 +43,13 @@
 
 | Требование | Статус | Фактическое состояние на момент аудита |
 |---|---|---|
-| Использование Git | Реализовано | В `main` присутствуют 50 коммитов без сгенерированных build-артефактов. Последние пять относятся к завершению UI. |
-| Сохранённая существующая история | Реализовано | История линейно доступна от `3f42b41` до `8d9c63e`; переписывание авторов или дат в рамках аудита не выполнялось. |
-| Работа двух участников | Подтверждено историей Git | `git shortlog -sne main` показывает 25 коммитов Arslan и 25 коммитов Zerawer1. |
+| Использование Git | Реализовано | На момент начала задания №27 в `main` был 51 коммит. |
+| Сохранённая существующая история | Реализовано | История доступна от `3f42b41` до `54d71e9`. |
+| Работа двух участников | Подтверждено историей Git | В версии `54d71e9` у Arslan 26 коммитов, у Zerawer1 — 25. |
 | Работа в течение двух месяцев | Не выполнено по доступной истории | Первый коммит датирован 22 ноября 2026 года, последний в `main` — 21 декабря 2026 года. Это меньше двух месяцев, и количество коммитов не заменяет фактическую продолжительность работы. |
 | Публикация в GitVerse | Не выполнено / не подтверждено | Настроен только `origin` на GitHub. Remote GitVerse отсутствует, сетевой импорт не выполнялся. Безопасная инструкция дана в [gitverse-migration.md](gitverse-migration.md). |
 | Ветка второго участника | Подтверждено | `origin/feature/ui-polish` существует, а завершённые UI-коммиты находятся в `main`. Наличие и способ объединения Pull Request отдельно локальной историей не подтверждаются. |
-| Теги релизов | Не реализовано, не является игровым требованием | Теги отсутствуют. При необходимости их следует создавать осмысленно, а не ради количества. |
+| Тег стабильной версии | Подтверждено локально | `pre-bonus-stable` указывает на `54d71e9`. |
 
 ## Вывод перед защитой
 

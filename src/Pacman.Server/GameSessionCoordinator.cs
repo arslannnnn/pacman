@@ -18,19 +18,22 @@ public sealed class GameSessionCoordinator
     private readonly Action<string>? _log;
     private readonly IMatchResultRepository? _resultRepository;
     private readonly LeaderboardRepository? _leaderboardRepository;
+    private readonly AchievementRepository? _achievementRepository;
 
     public GameSessionCoordinator(
         MatchManager? matchManager = null,
         TimeSpan? sendTimeout = null,
         Action<string>? log = null,
         IMatchResultRepository? resultRepository = null,
-        LeaderboardRepository? leaderboardRepository = null)
+        LeaderboardRepository? leaderboardRepository = null,
+        AchievementRepository? achievementRepository = null)
     {
         MatchManager = matchManager ?? new MatchManager();
         _sendTimeout = sendTimeout ?? DefaultSendTimeout;
         _log = log;
         _resultRepository = resultRepository;
         _leaderboardRepository = leaderboardRepository;
+        _achievementRepository = achievementRepository;
     }
 
     public MatchManager MatchManager { get; }
@@ -122,6 +125,9 @@ public sealed class GameSessionCoordinator
                 break;
             case GetLeaderboardMessage getLeaderboard:
                 await HandleGetLeaderboardAsync(session, getLeaderboard, cancellationToken);
+                break;
+            case GetAchievementsMessage:
+                await HandleGetAchievementsAsync(session, cancellationToken);
                 break;
             default:
                 await SendErrorAsync(
@@ -359,6 +365,32 @@ public sealed class GameSessionCoordinator
                 "Player input is only accepted while participating in a running match.",
                 cancellationToken);
         }
+    }
+
+    private async Task HandleGetAchievementsAsync(ClientSession session, CancellationToken cancellationToken)
+    {
+        AchievementEntryDto[]? entries = null;
+        if (_achievementRepository is not null)
+        {
+            try
+            {
+                entries = await _achievementRepository.GetAsync(session.PlayerName, cancellationToken);
+            }
+            catch (Exception exception) when (exception is SqliteException or IOException
+                or UnauthorizedAccessException or InvalidCastException or OverflowException)
+            {
+                _log?.Invoke($"Не удалось прочитать достижения: {exception.Message}");
+            }
+        }
+
+        if (entries is null)
+        {
+            await SendErrorAsync(session, ProtocolErrorCodes.AchievementsUnavailable,
+                "Achievements are temporarily unavailable.", cancellationToken);
+            return;
+        }
+
+        await SendWithTimeoutAsync(session, new AchievementsMessage(entries), cancellationToken);
     }
 
     private async Task HandleGetLeaderboardAsync(

@@ -13,7 +13,8 @@ try
         options.Port,
         Console.WriteLine,
         resultRepository: resultRepository,
-        leaderboardRepository: leaderboardRepository);
+        leaderboardRepository: leaderboardRepository,
+        achievementRepository: new AchievementRepository(scoreDatabase));
     using var shutdown = new CancellationTokenSource();
 
     ConsoleCancelEventHandler cancelHandler = (_, eventArgs) =>

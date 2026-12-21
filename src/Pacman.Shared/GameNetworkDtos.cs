@@ -54,3 +54,11 @@ public sealed record LeaderboardEntryDto(
     int Score,
     string Result,
     DateTimeOffset FinishedAtUtc);
+
+public sealed record AchievementEntryDto(
+    string Id,
+    string Title,
+    string Description,
+    long Current,
+    int Target,
+    bool Unlocked);

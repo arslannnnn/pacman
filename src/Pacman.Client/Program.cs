@@ -29,6 +29,7 @@ var gameStateStore = new ClientGameStateStore();
 var lobbyController = new ClientLobbyController(networkClient, gameStateStore);
 var inputController = new ClientInputController(networkClient, gameStateStore);
 var leaderboardController = new ClientLeaderboardController(networkClient);
+var achievements = new ClientAchievementsController(networkClient);
 var gameRenderer = new GameRenderer();
 var roomViewport = new LobbyRoomListViewport();
 var leaderboardRenderer = new LeaderboardRenderer();
@@ -61,7 +62,10 @@ try
 
         while (networkClient.TryReadEvent(out PacmanNetworkEvent? networkEvent))
         {
-            lobbyController.HandleEvent(networkEvent);
+            achievements.HandleEvent(networkEvent);
+            if (networkEvent is not MessageReceivedEvent
+                { Message: ErrorMessage { Code: ProtocolErrorCodes.AchievementsUnavailable } })
+                lobbyController.HandleEvent(networkEvent);
             leaderboardController.HandleEvent(networkEvent);
 
             if (inputController.HandleEvent(networkEvent))
@@ -128,17 +132,21 @@ try
                 && LobbyPointerInput.Contains(helpBack.Bounds, pointer.X, pointer.Y));
         var roomList = lobbyController.Rooms;
         roomViewport.Synchronize(roomList.Count, lobbyController.SelectedRoomIndex);
-        if (!helpConsumesInput && !showLeaderboard && !showMatchResult && !isRunningMatch && waitingRoom is null)
+        bool showStats = showLeaderboard || achievements.IsOpen;
+        UiButton achievementsButton = AchievementsRenderer.LobbyButton(
+            lobbyActionTask is null && !lobbyController.IsActionPending && gameStateStore.CurrentRoomId is null);
+        bool overAchievements = LobbyPointerInput.Contains(achievementsButton.Bounds, pointer.X, pointer.Y);
+        if (!helpConsumesInput && !showStats && !showMatchResult && !isRunningMatch && waitingRoom is null)
         {
             var viewport = roomViewport.GetLayout(roomList.Count, screenWidth).ViewportBounds;
             if (LobbyPointerInput.Contains(viewport, pointer.X, pointer.Y))
                 roomViewport.Scroll(roomList.Count, Raylib.GetMouseWheelMove());
         }
-        LobbyPointerAction pointerAction = !helpConsumesInput && !showLeaderboard && !showMatchResult && !isRunningMatch
+        LobbyPointerAction pointerAction = !helpConsumesInput && !showStats && !showMatchResult && !isRunningMatch
             ? LobbyPointerInput.GetAction(CreateLobbyButtons(), pointer.X, pointer.Y, leftPressed)
             : LobbyPointerAction.None;
-        LeaderboardAction leaderboardAction = showLeaderboard
-            ? CreateLeaderboardControls().GetAction(pointer.X, pointer.Y, leftPressed,
+        LeaderboardAction statsAction = showStats
+            ? CreateStatsControls().GetAction(pointer.X, pointer.Y, leftPressed,
                 refreshPressed: Raylib.IsKeyPressed(KeyboardKey.R),
                 backPressed: escapePressed || Raylib.IsKeyPressed(KeyboardKey.Backspace),
                 inputBlocked: helpConsumesInput)
@@ -148,16 +156,20 @@ try
         {
             pendingInput = null;
         }
-        else if (showLeaderboard)
+        else if (showStats)
         {
             pendingInput = null;
-            if (leaderboardAction == LeaderboardAction.Back)
+            if (statsAction == LeaderboardAction.Back)
             {
+                achievements.Close();
                 showLeaderboard = false;
             }
-            else if (leaderboardAction == LeaderboardAction.Refresh)
+            else if (statsAction == LeaderboardAction.Refresh)
             {
-                leaderboardActionTask = leaderboardController.RequestTopAsync();
+                if (achievements.IsOpen)
+                    _ = achievements.RefreshAsync();
+                else
+                    leaderboardActionTask = leaderboardController.RequestTopAsync();
             }
         }
         else if (escapePressed)
@@ -205,7 +217,11 @@ try
         {
             pendingInput = null;
 
-            if (gameStateStore.CurrentRoomId is null
+            if (achievementsButton.Enabled && (Raylib.IsKeyPressed(KeyboardKey.G) || leftPressed && overAchievements))
+            {
+                _ = achievements.OpenAsync(gameStateStore.CurrentRoomId, lobbyController.IsActionPending);
+            }
+            else if (gameStateStore.CurrentRoomId is null
                 && lobbyController.PendingAction == LobbyPendingAction.None
                 && (Raylib.IsKeyPressed(KeyboardKey.T) || pointerAction == LobbyPointerAction.Scores))
             {
@@ -255,13 +271,17 @@ try
         {
             HelpScreenRenderer.Draw(screenWidth, screenHeight, pointer);
         }
+        else if (achievements.IsOpen)
+        {
+            AchievementsRenderer.Draw(achievements.Model, launchOptions.ClientName, CreateStatsControls(), pointer);
+        }
         else if (showLeaderboard)
         {
             LeaderboardViewModel leaderboard = LeaderboardViewModelBuilder.Build(
                 leaderboardController.State,
                 leaderboardController.Entries,
                 leaderboardController.LastError);
-            leaderboardRenderer.Draw(leaderboard, screenWidth, screenHeight, CreateLeaderboardControls(), pointer);
+            leaderboardRenderer.Draw(leaderboard, screenWidth, screenHeight, CreateStatsControls(), pointer);
         }
         else if (showMatchResult && matchResult is not null)
         {
@@ -285,6 +305,7 @@ try
         {
             const int statusY = UiStyle.Margin + UiStyle.TitleSize + UiStyle.SmallGap;
             Raylib.DrawCircle(740, 55, 28, UiPalette.PlayerOne);
+            achievementsButton.Draw(overAchievements);
             UiText.Draw("Pac-Man PvP Race", UiStyle.Margin, UiStyle.Margin, UiStyle.TitleSize, UiPalette.Heading);
             UiText.Draw($"Status: {statusText}", UiStyle.Margin, statusY, UiStyle.BodySize, UiPalette.Text);
             UiText.Draw($"Server: {networkClient.ServerAddress}", UiStyle.Margin, statusY + UiStyle.LineHeight, UiStyle.BodySize, UiPalette.SecondaryText);
@@ -354,7 +375,7 @@ try
                 UiPalette.MutedText);
         }
 
-        if (!helpOverlay.IsOpen && isRunningMatch && !showLeaderboard && !showMatchResult)
+        if (!helpOverlay.IsOpen && isRunningMatch && !showLeaderboard && !achievements.IsOpen && !showMatchResult)
             UiText.DrawCentered("F1: help | L: leave match | Esc: exit",
                 screenHeight - UiStyle.Gap - UiStyle.CaptionSize, UiStyle.CaptionSize, UiPalette.MutedText, screenWidth);
 
@@ -378,10 +399,12 @@ finally
 
 return 0;
 
-LeaderboardControls CreateLeaderboardControls() => LeaderboardControls.Create(screenWidth, screenHeight,
+LeaderboardControls CreateStatsControls() => LeaderboardControls.Create(screenWidth, screenHeight,
     connected: networkClient.State == NetworkConnectionState.Connected,
-    requestPending: leaderboardController.IsRequestPending,
-    actionPending: leaderboardActionTask is not null);
+    requestPending: achievements.IsOpen
+        ? achievements.Model.State == ClientAchievementsState.Loading
+        : leaderboardController.IsRequestPending,
+    actionPending: showLeaderboard && leaderboardActionTask is not null);
 
 UiButton[] CreateLobbyButtons()
 {
