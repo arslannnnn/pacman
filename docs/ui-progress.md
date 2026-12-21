@@ -507,3 +507,14 @@ Raylib window; they do not prove native input routing, pixel appearance or
 two-client gameplay. Real application screenshots remain for UI-21. Today's
 first selected slot (15:10) was delayed until 15:45; the remaining selected
 slot is 17:10 Moscow. Progress: 20/25 stages after publication.
+
+## UI-21 — Illustrated player guide
+
+Added a Russian walkthrough in [user-guide.md](user-guide.md) and linked it
+from the README. Four screenshots in `docs/images/user-guide` show two live
+Windows clients connected to a local server on port 5057. GuideOne created a
+room and GuideTwo refreshed the list and joined by mouse. The match showed
+GuideTwo as P1, so the guide explains how to identify yourself by the ring
+and YOU label. The captures cover the lobby through the start of play.
+Results and ranking instructions were checked against the client source.
+This documentation change adds no runtime code or unit tests.
