@@ -32,6 +32,12 @@ try
         Console.WriteLine("Для остановки нажмите Ctrl+C.");
         await Task.Delay(Timeout.InfiniteTimeSpan, shutdown.Token);
     }
+    catch (System.Net.Sockets.SocketException ex)
+        when (ex.SocketErrorCode == System.Net.Sockets.SocketError.AddressAlreadyInUse)
+    {
+        Console.Error.WriteLine($"Порт {options.Port} занят. Выберите другой порт для сервера.");
+        return 1;
+    }
     catch (OperationCanceledException) when (shutdown.IsCancellationRequested)
     {
         Console.WriteLine("Получен запрос на остановку сервера.");

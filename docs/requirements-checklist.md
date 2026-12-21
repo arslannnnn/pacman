@@ -1,6 +1,6 @@
 # Проверка требований проекта
 
-Проверка **21 декабря 2026 года**. За основу взята версия `5093c8d` с 658 тестами. Для чата добавлено 44 теста.
+Проверка **21 декабря 2026 года**. Чистая сборка версии `dc12cb3` из Git прошла 702 теста. [Шпаргалка для защиты](demo-cheatsheet.md) описывает запуск и повторение проверки.
 
 Статусы:
 
@@ -23,6 +23,7 @@
 | Полностью работающий матч | Реализовано | Движение, общие точки, очки, призраки, жизни и причины завершения покрыты тестами `GameEngine*`, [GhostCollisionTests.cs](../tests/Pacman.Tests/GhostCollisionTests.cs) и [FullMatchEndToEndTests.cs](../tests/Pacman.Tests/FullMatchEndToEndTests.cs). |
 | Несколько одновременных матчей | Реализовано | [MatchManager.cs](../src/Pacman.Server/MatchManager.cs); четыре клиента и две комнаты проверяются в `TwoConcurrentRoomsRemainIsolatedWhenOneMatchFinishes` и `TwoMatchesWithFourClientsRemainIsolated`. |
 | Графический клиент | Реализовано | В WSLg проверены два окна [Pacman.Client](../src/Pacman.Client) с локальным сервером и временной БД. Сценарий включал лобби, ожидание, матч, техническую победу, возврат, Top-Scores, F1 и достижения при 800×600 и 640×480. История UI-этапов приведена в [ui-progress.md](ui-progress.md). |
+| Репетиция защиты | Проверено в WSLg | [Скрипт](../demo.sh) запустил четыре графических клиента и один сервер. Обе пары играли одновременно, чаты были изолированы. После выхода PlayerTwo матч второй пары продолжился. При перезапуске с той же временной SQLite-базой сохранились четыре записи без дубликатов, рейтинг и достижения Arslan. Новая игра стартовала с двумя клиентами. |
 | Клиент не рассчитывает игровое состояние | Реализовано | [ClientGameStateStore.cs](../src/Pacman.Client/ClientGameStateStore.cs) хранит серверные DTO; [GameRenderer.cs](../src/Pacman.Client/GameRenderer.cs) только рисует; клиент не ссылается на `Pacman.GameLogic`. |
 | SQLite и сохранение результатов | Реализовано | Схема — [ScoreDatabase.cs](../src/Pacman.Server/ScoreDatabase.cs); атомарное сохранение — [MatchResultRepository.cs](../src/Pacman.Server/MatchResultRepository.cs); интеграции — [MatchResultPersistenceIntegrationTests.cs](../tests/Pacman.Tests/MatchResultPersistenceIntegrationTests.cs). |
 | Top-Scores | Реализовано | [LeaderboardRepository.cs](../src/Pacman.Server/LeaderboardRepository.cs), сетевые DTO и запрос, экран клиента; тесты — [LeaderboardRepositoryTests.cs](../tests/Pacman.Tests/LeaderboardRepositoryTests.cs) и [LeaderboardNetworkIntegrationTests.cs](../tests/Pacman.Tests/LeaderboardNetworkIntegrationTests.cs). |
@@ -44,9 +45,9 @@
 
 | Требование | Статус | Фактическое состояние на момент аудита |
 |---|---|---|
-| Использование Git | Реализовано | На момент начала задания №27 в `main` был 51 коммит. |
-| Сохранённая существующая история | Реализовано | История доступна от `3f42b41` до `54d71e9`. |
-| Работа двух участников | Подтверждено историей Git | В версии `54d71e9` у Arslan 26 коммитов, у Zerawer1 — 25. |
+| Использование Git | Реализовано | На момент начала задания №29 в `main` было 53 коммита. |
+| Сохранённая существующая история | Реализовано | История доступна от `3f42b41` до `dc12cb3`. |
+| Работа двух участников | Подтверждено историей Git | В версии `dc12cb3` у Arslan 28 коммитов, у Zerawer1 — 25. |
 | Работа в течение двух месяцев | Не выполнено по доступной истории | Первый коммит датирован 22 ноября 2026 года, последний в `main` — 21 декабря 2026 года. Это меньше двух месяцев, и количество коммитов не заменяет фактическую продолжительность работы. |
 | Публикация в GitVerse | Не выполнено / не подтверждено | Настроен только `origin` на GitHub. Remote GitVerse отсутствует, сетевой импорт не выполнялся. Безопасная инструкция дана в [gitverse-migration.md](gitverse-migration.md). |
 | Ветка второго участника | Подтверждено | `origin/feature/ui-polish` существует, а завершённые UI-коммиты находятся в `main`. Наличие и способ объединения Pull Request отдельно локальной историей не подтверждаются. |

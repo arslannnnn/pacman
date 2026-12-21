@@ -4,7 +4,7 @@
 
 | ID | Название | Условие | Прогресс |
 |---|---|---|---|
-| `first_victory` | First Victory | Выиграть первый матч | Победы / 1 |
+| `first_victory` | First Victory | Одержать хотя бы одну победу | Победы / 1 |
 | `collector` | Collector | Набрать хотя бы 100 очков за матч | Лучший счёт / 100 |
 | `expert_collector` | Expert Collector | Набрать хотя бы 500 очков за матч | Лучший счёт / 500 |
 | `experienced_player` | Experienced Player | Завершить три матча | Матчи / 3 |
