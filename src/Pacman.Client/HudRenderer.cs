@@ -35,9 +35,8 @@ public static class HudRenderer
         int titleWidth = (int)(width * 0.4f);
         DrawFitted(slot + (player.IsLocalPlayer ? " (YOU)" : ""), x, 12, titleWidth,
             UiStyle.CaptionSize, color);
-        string lives = player.Lives?.ToString(CultureInfo.InvariantCulture) ?? "--";
-        DrawFitted("LIVES " + lives, x + titleWidth, 12, width - titleWidth,
-            UiStyle.CaptionSize, UiPalette.SecondaryText, 1);
+        DrawFitted(player.LivesLabel, x + titleWidth, 12, width - titleWidth,
+            UiStyle.CaptionSize, player.IsEliminated ? UiPalette.Error : UiPalette.SecondaryText, 1);
         string score = player.Score?.ToString(CultureInfo.InvariantCulture) ?? "--";
         DrawFitted("SCORE " + score, x, 34, width, UiStyle.BodySize, UiPalette.Text);
     }

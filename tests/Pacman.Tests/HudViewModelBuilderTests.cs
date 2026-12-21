@@ -81,6 +81,34 @@ public sealed class HudViewModelBuilderTests
     }
 
     [Fact]
+    public void MissingOpponentHasNoEliminationMarker()
+    {
+        var hud = Build(CreateState(players: [CreatePlayer(PlayerOneId, 20, 3)]));
+        Assert.False(hud.PlayerTwo.IsEliminated);
+        Assert.Equal("LIVES --", hud.PlayerTwo.LivesLabel);
+    }
+
+    [Theory]
+    [InlineData(0, true, "OUT | LIVES 0")]
+    [InlineData(0, false, "OUT | LIVES 0")]
+    [InlineData(1, true, "OUT | LIVES 1")]
+    [InlineData(1, false, "LIVES 1")]
+    [InlineData(-1, false, "LIVES --")]
+    public void EliminationLabelFollowsServerPlayerAndPreservesScore(int lives, bool eliminated, string label)
+    {
+        var state = CreateState(players:
+        [
+            CreatePlayer(PlayerTwoId, 270, lives, eliminated),
+            CreatePlayer(PlayerOneId, 40, 3)
+        ]);
+        var hud = Build(state, PlayerTwoId);
+        Assert.True(hud.PlayerTwo.IsLocalPlayer);
+        Assert.Equal(270, hud.PlayerTwo.Score);
+        Assert.Equal(label, hud.PlayerTwo.LivesLabel);
+        Assert.Equal("LIVES 3", hud.PlayerOne.LivesLabel);
+    }
+
+    [Fact]
     public void FormatsRemainingTimeAsMinutesAndSeconds()
     {
         HudViewModel hud = Build(CreateState(remainingTimeMilliseconds: 135_000));

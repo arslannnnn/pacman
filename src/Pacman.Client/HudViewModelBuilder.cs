@@ -8,7 +8,12 @@ public sealed record HudPlayerViewModel(
     int? Score,
     int? Lives,
     GameEntityColor Color,
-    bool IsLocalPlayer);
+    bool IsLocalPlayer,
+    bool IsEliminated = false)
+{
+    public string LivesLabel => (IsEliminated ? "OUT | " : "") +
+        "LIVES " + (Lives?.ToString(CultureInfo.InvariantCulture) ?? "--");
+}
 
 public sealed record HudViewModel(
     string Status,
@@ -88,7 +93,8 @@ public static class HudViewModelBuilder
             player.Score >= 0 ? player.Score : null,
             player.Lives >= 0 ? player.Lives : null,
             requestedColor,
-            localPlayerId is not null && player.PlayerId == localPlayerId.Value);
+            localPlayerId is not null && player.PlayerId == localPlayerId.Value,
+            player.IsEliminated || player.Lives == 0);
     }
 }
 

@@ -543,3 +543,18 @@ The room list header shows the selected room code and direction whenever
 the wheel moves that row out of view. The range keeps its own space. Joining
 still uses the existing selection. Two headless cases check scrolling in
 both directions, missing selections and restoring the selected row.
+
+## UI-25 — Show elimination while the match continues
+
+The HUD marks an eliminated player with an orange OUT label alongside
+the lives count. The local marker, score and opponent panel stay visible.
+Six headless cases cover the server flag, zero lives, active players,
+unknown values, missing opponents and reversed player order.
+
+Restore and build succeeded with zero warnings and errors at each of the
+last five stages. The full suite passed with 611, 615, 618, 620 and 626
+tests respectively. Checked all four guide images and the local links.
+Separate Raylib renders using test data verified the OUT label at low time,
+the room hint, a full table with long names, and the result button at
+800×600 and 640×480. The new result click was checked headlessly. A live
+two-client run through the final result was not repeated after UI-23.
