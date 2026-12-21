@@ -7,6 +7,8 @@ public sealed class ClientInputControllerTests
 {
     private static readonly Guid PlayerId =
         Guid.Parse("10000000-0000-0000-0000-000000000001");
+    private static readonly Guid OpponentId =
+        Guid.Parse("10000000-0000-0000-0000-000000000002");
 
     [Theory]
     [InlineData("W", "up")]
@@ -148,6 +150,73 @@ public sealed class ClientInputControllerTests
     }
 
     [Fact]
+    public async Task ServerConfirmedRespawnAllowsSameDirectionAgain()
+    {
+        Guid roomId = Guid.NewGuid();
+        var sender = new RecordingInputSender();
+        ClientGameStateStore store = CreateRunningStore(roomId);
+        var controller = new ClientInputController(sender, store);
+
+        Assert.True(await controller.TrySendAsync(CreateKeys("D")));
+        Apply(store, controller, new GameStateMessage(
+            CreateState(roomId, "running", 2, playerLives: 2)));
+
+        Assert.True(await controller.TrySendAsync(CreateKeys("D")));
+        Assert.Equal(["right", "right"], sender.Messages.Select(message => message.Direction));
+    }
+
+    [Fact]
+    public async Task OrdinaryGameStateDoesNotResetDirectionDeduplication()
+    {
+        Guid roomId = Guid.NewGuid();
+        var sender = new RecordingInputSender();
+        ClientGameStateStore store = CreateRunningStore(roomId);
+        var controller = new ClientInputController(sender, store);
+
+        Assert.True(await controller.TrySendAsync(CreateKeys("D")));
+        Apply(store, controller, new GameStateMessage(
+            CreateState(roomId, "running", 2, playerLives: 3)));
+
+        Assert.False(await controller.TrySendAsync(CreateKeys("D")));
+        Assert.Single(sender.Messages);
+    }
+
+    [Fact]
+    public async Task OpponentLifeLossDoesNotResetDirectionDeduplication()
+    {
+        Guid roomId = Guid.NewGuid();
+        var sender = new RecordingInputSender();
+        ClientGameStateStore store = CreateRunningStore(roomId, opponentLives: 3);
+        var controller = new ClientInputController(sender, store);
+
+        Assert.True(await controller.TrySendAsync(CreateKeys("D")));
+        Apply(store, controller, new GameStateMessage(
+            CreateState(roomId, "running", 2, playerLives: 3, opponentLives: 2)));
+
+        Assert.False(await controller.TrySendAsync(CreateKeys("D")));
+        Assert.Single(sender.Messages);
+    }
+
+    [Fact]
+    public async Task RespawnDuringPendingSendDoesNotRestoreStaleDirection()
+    {
+        Guid roomId = Guid.NewGuid();
+        var sender = new RecordingInputSender(blockSends: true);
+        ClientGameStateStore store = CreateRunningStore(roomId);
+        var controller = new ClientInputController(sender, store);
+
+        Task<bool> pendingSend = controller.TrySendAsync(CreateKeys("D"));
+        await sender.FirstSendStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        Apply(store, controller, new GameStateMessage(
+            CreateState(roomId, "running", 2, playerLives: 2)));
+        sender.ReleaseSends();
+
+        Assert.True(await pendingSend);
+        Assert.True(await controller.TrySendAsync(CreateKeys("D")));
+        Assert.Equal(["right", "right"], sender.Messages.Select(message => message.Direction));
+    }
+
+    [Fact]
     public void SimultaneousKeysUseDocumentedPriority()
     {
         var keys = new ClientDirectionalKeys(
@@ -277,22 +346,62 @@ public sealed class ClientInputControllerTests
         return store;
     }
 
-    private static ClientGameStateStore CreateRunningStore(Guid roomId)
+    private static ClientGameStateStore CreateRunningStore(
+        Guid roomId,
+        int? opponentLives = null)
     {
         var store = new ClientGameStateStore();
         Apply(store, new ConnectionStateChangedEvent(NetworkConnectionState.Connected));
-        JoinRunningRoom(store, roomId);
+        JoinRunningRoom(store, roomId, opponentLives);
         return store;
     }
 
-    private static void JoinRunningRoom(ClientGameStateStore store, Guid roomId)
+    private static void JoinRunningRoom(
+        ClientGameStateStore store,
+        Guid roomId,
+        int? opponentLives = null)
     {
         Apply(store, new RoomJoinedMessage(roomId, PlayerId, 1));
-        Apply(store, new GameStateMessage(CreateState(roomId, "running", 1)));
+        Apply(store, new GameStateMessage(
+            CreateState(roomId, "running", 1, opponentLives: opponentLives)));
     }
 
-    private static GameStateDto CreateState(Guid roomId, string status, long snapshotNumber)
+    private static GameStateDto CreateState(
+        Guid roomId,
+        string status,
+        long snapshotNumber,
+        int playerLives = 3,
+        int? opponentLives = null)
     {
+        NetworkPlayerDto[] players = opponentLives is int lives
+            ?
+            [
+                new NetworkPlayerDto(
+                    PlayerId,
+                    new GridPointDto(1, 1),
+                    "none",
+                    0,
+                    playerLives,
+                    false),
+                new NetworkPlayerDto(
+                    OpponentId,
+                    new GridPointDto(3, 3),
+                    "none",
+                    0,
+                    lives,
+                    false),
+            ]
+            :
+            [
+                new NetworkPlayerDto(
+                    PlayerId,
+                    new GridPointDto(1, 1),
+                    "none",
+                    0,
+                    playerLives,
+                    false),
+            ];
+
         return new GameStateDto(
             roomId,
             status,
@@ -300,13 +409,7 @@ public sealed class ClientInputControllerTests
             5,
             5,
             [],
-            [new NetworkPlayerDto(
-                PlayerId,
-                new GridPointDto(1, 1),
-                "none",
-                0,
-                3,
-                false)],
+            players,
             [],
             [],
             60_000,
@@ -316,6 +419,16 @@ public sealed class ClientInputControllerTests
     private static void Apply(ClientGameStateStore store, ProtocolMessage message)
     {
         Assert.True(store.Apply(new MessageReceivedEvent(message)));
+    }
+
+    private static void Apply(
+        ClientGameStateStore store,
+        ClientInputController controller,
+        ProtocolMessage message)
+    {
+        var networkEvent = new MessageReceivedEvent(message);
+        Assert.True(store.Apply(networkEvent));
+        controller.HandleEvent(networkEvent);
     }
 
     private static void Apply(ClientGameStateStore store, PacmanNetworkEvent networkEvent)

@@ -31,6 +31,9 @@ public sealed class ClientInputController
     private readonly object _stateSync = new();
 
     private Guid? _observedRoomId;
+    private Guid? _observedPlayerId;
+    private int? _observedPlayerLives;
+    private long? _observedSnapshotNumber;
     private string? _lastSentDirection;
     private string? _lastError;
     private long _scopeVersion;
@@ -43,6 +46,7 @@ public sealed class ClientInputController
         ArgumentNullException.ThrowIfNull(gameStateStore);
         _sender = sender;
         _gameStateStore = gameStateStore;
+        InitializeObservedPlayerState();
     }
 
     public string? LastError
@@ -98,7 +102,11 @@ public sealed class ClientInputController
 
         if (!mustReset)
         {
-            return false;
+            return networkEvent is MessageReceivedEvent
+            {
+                Message: GameStateMessage { State: not null } gameState,
+            }
+                && ObservePlayerState(gameState.State);
         }
 
         Reset();
@@ -111,6 +119,9 @@ public sealed class ClientInputController
         lock (_stateSync)
         {
             _observedRoomId = _gameStateStore.CurrentRoomId;
+            _observedPlayerId = null;
+            _observedPlayerLives = null;
+            _observedSnapshotNumber = null;
             _lastSentDirection = null;
             _scopeVersion++;
         }
@@ -154,6 +165,14 @@ public sealed class ClientInputController
                 if (roomId != _observedRoomId || !canSend)
                 {
                     _lastSentDirection = null;
+
+                    if (roomId != _observedRoomId)
+                    {
+                        _observedPlayerId = null;
+                        _observedPlayerLives = null;
+                        _observedSnapshotNumber = null;
+                    }
+
                     _observedRoomId = roomId;
                     _scopeVersion++;
                 }
@@ -216,6 +235,80 @@ public sealed class ClientInputController
         lock (_errorSync)
         {
             _lastError = error;
+        }
+    }
+
+    private void InitializeObservedPlayerState()
+    {
+        GameStateDto? state = _gameStateStore.LastGameState;
+        Guid? playerId = _gameStateStore.PlayerId;
+
+        if (state is null || playerId is null)
+        {
+            _observedRoomId = _gameStateStore.CurrentRoomId;
+            return;
+        }
+
+        NetworkPlayerDto? player = state.Players.FirstOrDefault(
+            candidate => candidate.PlayerId == playerId.Value);
+
+        _observedRoomId = state.RoomId;
+        _observedPlayerId = playerId;
+        _observedPlayerLives = player?.Lives;
+        _observedSnapshotNumber = state.SnapshotNumber;
+    }
+
+    private bool ObservePlayerState(GameStateDto state)
+    {
+        Guid? roomId = _gameStateStore.CurrentRoomId;
+        Guid? playerId = _gameStateStore.PlayerId;
+
+        if (roomId != state.RoomId
+            || playerId is null
+            || _gameStateStore.LastSnapshotNumber != state.SnapshotNumber)
+        {
+            return false;
+        }
+
+        NetworkPlayerDto? player = state.Players.FirstOrDefault(
+            candidate => candidate.PlayerId == playerId.Value);
+
+        if (player is null)
+        {
+            return false;
+        }
+
+        lock (_stateSync)
+        {
+            if (_observedRoomId != state.RoomId || _observedPlayerId != playerId)
+            {
+                _observedRoomId = state.RoomId;
+                _observedPlayerId = playerId;
+                _observedPlayerLives = player.Lives;
+                _observedSnapshotNumber = state.SnapshotNumber;
+                return false;
+            }
+
+            if (_observedSnapshotNumber is long snapshotNumber
+                && state.SnapshotNumber <= snapshotNumber)
+            {
+                return false;
+            }
+
+            bool lostLife = _observedPlayerLives is int previousLives
+                && player.Lives < previousLives;
+
+            _observedPlayerLives = player.Lives;
+            _observedSnapshotNumber = state.SnapshotNumber;
+
+            if (!lostLife)
+            {
+                return false;
+            }
+
+            _lastSentDirection = null;
+            _scopeVersion++;
+            return true;
         }
     }
 }

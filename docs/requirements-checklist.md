@@ -1,6 +1,6 @@
 # Проверка требований проекта
 
-Дата аудита: **26 ноября 2026 года**. Состояние до заключительного документационного коммита задания №25: ветка `main`, 24 коммита, 356 проходящих тестов.
+Дата повторного аудита: **21 декабря 2026 года**. Ветка `main` содержит 50 коммитов; в текущем рабочем дереве проходят 630 тестов.
 
 Статусы:
 
@@ -22,11 +22,11 @@
 | Handshake, heartbeat и таймауты | Реализовано | `hello/welcome`, handshake 5 с, idle timeout 60 с и `ping/pong`: [PacmanTcpServer.cs](../src/Pacman.Server/PacmanTcpServer.cs), [PacmanNetworkClient.cs](../src/Pacman.Client/PacmanNetworkClient.cs), [HandshakeTimeoutTests.cs](../tests/Pacman.Tests/HandshakeTimeoutTests.cs), [IdleTimeoutTests.cs](../tests/Pacman.Tests/IdleTimeoutTests.cs). |
 | Полностью работающий матч | Реализовано | Движение, общие точки, очки, призраки, жизни и причины завершения покрыты тестами `GameEngine*`, [GhostCollisionTests.cs](../tests/Pacman.Tests/GhostCollisionTests.cs) и [FullMatchEndToEndTests.cs](../tests/Pacman.Tests/FullMatchEndToEndTests.cs). |
 | Несколько одновременных матчей | Реализовано | [MatchManager.cs](../src/Pacman.Server/MatchManager.cs); четыре клиента и две комнаты проверяются в `TwoConcurrentRoomsRemainIsolatedWhenOneMatchFinishes` и `TwoMatchesWithFourClientsRemainIsolated`. |
-| Графический клиент | Реализовано; ручная приёмка не подтверждена | Raylib-cs 8.1.0, лобби, поле, персонажи, HUD, результат и Top-Scores находятся в [Pacman.Client](../src/Pacman.Client). Геометрия и view-model проверяются headless-тестами, но полный ручной GUI-чек-лист из [end-to-end-testing.md](end-to-end-testing.md) в истории репозитория не отмечен как выполненный. |
+| Графический клиент | Реализовано; финальный live-прогон требуется перед защитой | Raylib-cs 8.1.0, лобби, поле, персонажи, HUD, результат и Top-Scores находятся в [Pacman.Client](../src/Pacman.Client). Второй участник завершил UI-полировку; этапы и визуальные проверки зафиксированы в [ui-progress.md](ui-progress.md). После последних UI-изменений полный live-прогон двух клиентов не повторялся. |
 | Клиент не рассчитывает игровое состояние | Реализовано | [ClientGameStateStore.cs](../src/Pacman.Client/ClientGameStateStore.cs) хранит серверные DTO; [GameRenderer.cs](../src/Pacman.Client/GameRenderer.cs) только рисует; клиент не ссылается на `Pacman.GameLogic`. |
 | SQLite и сохранение результатов | Реализовано | Схема — [ScoreDatabase.cs](../src/Pacman.Server/ScoreDatabase.cs); атомарное сохранение — [MatchResultRepository.cs](../src/Pacman.Server/MatchResultRepository.cs); интеграции — [MatchResultPersistenceIntegrationTests.cs](../tests/Pacman.Tests/MatchResultPersistenceIntegrationTests.cs). |
 | Top-Scores | Реализовано | [LeaderboardRepository.cs](../src/Pacman.Server/LeaderboardRepository.cs), сетевые DTO и запрос, экран клиента; тесты — [LeaderboardRepositoryTests.cs](../tests/Pacman.Tests/LeaderboardRepositoryTests.cs) и [LeaderboardNetworkIntegrationTests.cs](../tests/Pacman.Tests/LeaderboardNetworkIntegrationTests.cs). |
-| Автоматические тесты | Реализовано | Один xUnit-проект [Pacman.Tests](../tests/Pacman.Tests/Pacman.Tests.csproj), 356 тестов, включая raw-Socket, client/server и SQLite E2E. Команды — в [README.md](../README.md) и [end-to-end-testing.md](end-to-end-testing.md). |
+| Автоматические тесты | Реализовано | Один xUnit-проект [Pacman.Tests](../tests/Pacman.Tests/Pacman.Tests.csproj), 630 тестов, включая raw-Socket, client/server, SQLite E2E и регрессию управления после респауна. Команды — в [README.md](../README.md) и [end-to-end-testing.md](end-to-end-testing.md). |
 | Документация архитектуры, правил и протокола | Реализовано | [architecture.md](architecture.md), [protocol.md](protocol.md), [game-rules.md](game-rules.md), [match-lifecycle.md](match-lifecycle.md), [top-scores.md](top-scores.md), [end-to-end-testing.md](end-to-end-testing.md). |
 
 ## Комплектация решения
@@ -42,14 +42,14 @@
 
 | Требование | Статус | Фактическое состояние на момент аудита |
 |---|---|---|
-| Использование Git | Реализовано | В `main` присутствуют 24 осмысленных коммита без сгенерированных build-артефактов. |
-| Сохранённая существующая история | Реализовано | История линейно доступна от `3f42b41` до `bd7c75a`; переписывание авторов или дат в рамках аудита не выполнялось. |
-| Работа двух участников | Не подтверждено | `git shortlog -sne --all` показывает одного автора. Документ распределения ответственности существует, но коммитов второго участника пока нет. |
-| Работа в течение двух месяцев | Не выполнено по доступной истории | Первый коммит датирован 22 ноября 2026 года, последний перед аудитом — 26 ноября 2026 года. Количество коммитов не заменяет фактическую продолжительность работы. |
+| Использование Git | Реализовано | В `main` присутствуют 50 коммитов без сгенерированных build-артефактов. Последние пять относятся к завершению UI. |
+| Сохранённая существующая история | Реализовано | История линейно доступна от `3f42b41` до `8d9c63e`; переписывание авторов или дат в рамках аудита не выполнялось. |
+| Работа двух участников | Подтверждено историей Git | `git shortlog -sne main` показывает 25 коммитов Arslan и 25 коммитов Zerawer1. |
+| Работа в течение двух месяцев | Не выполнено по доступной истории | Первый коммит датирован 22 ноября 2026 года, последний в `main` — 21 декабря 2026 года. Это меньше двух месяцев, и количество коммитов не заменяет фактическую продолжительность работы. |
 | Публикация в GitVerse | Не выполнено / не подтверждено | Настроен только `origin` на GitHub. Remote GitVerse отсутствует, сетевой импорт не выполнялся. Безопасная инструкция дана в [gitverse-migration.md](gitverse-migration.md). |
-| Ветки второго участника и Pull Request | Пока не начато | В репозитории видна только `main` и `origin/main`. Рекомендуемый процесс описан в [teammate-handoff.md](teammate-handoff.md). |
+| Ветка второго участника | Подтверждено | `origin/feature/ui-polish` существует, а завершённые UI-коммиты находятся в `main`. Наличие и способ объединения Pull Request отдельно локальной историей не подтверждаются. |
 | Теги релизов | Не реализовано, не является игровым требованием | Теги отсутствуют. При необходимости их следует создавать осмысленно, а не ради количества. |
 
 ## Вывод перед защитой
 
-Игровые, сетевые, серверные, SQLite- и автоматизированные требования реализованы. До формальной сдачи остаются внешние действия, которые нельзя подтвердить кодом: выполнить и зафиксировать ручную GUI-проверку на целевой машине, создать пустой репозиторий GitVerse и перенести неизменённую историю, подключить второго участника через отдельную ветку/PR. Требование о двух месяцах нельзя исправлять подделкой дат или искусственными коммитами; его фактическое состояние необходимо честно согласовать с преподавателем.
+Игровые, сетевые, серверные, SQLite-, UI- и автоматизированные требования реализованы. До формальной сдачи остаются внешние действия: повторить полный ручной GUI-сценарий на машине защиты и, если это обязательное требование, перенести неизменённую историю в GitVerse. Работа двух участников подтверждается Git. Требование о двух месяцах нельзя исправлять подделкой дат или искусственными коммитами; его фактическое состояние необходимо честно согласовать с преподавателем.
