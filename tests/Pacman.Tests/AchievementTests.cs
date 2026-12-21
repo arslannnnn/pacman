@@ -185,6 +185,24 @@ public sealed class AchievementTests : IDisposable
     }
 
     [Fact]
+    public async Task ChatAndRateLimitDoNotInterfereWithAchievementsOrLeaderboard()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        var token = timeout.Token;
+        await using var server = await StartAsync(token);
+        await SaveAsync(100, "win");
+        await using var client = await NetworkTestClient.ConnectAsync(server.LocalEndPoint!, "Alice", token);
+        for (int i = 0; i < 6; i++)
+            await client.SendAsync(new SendChatMessage($"Привет {i}"), token);
+        Assert.Equal(ProtocolErrorCodes.ChatRateLimited,
+            (await client.ReceiveUntilAsync<ErrorMessage>(cancellationToken: token)).Code);
+        Assert.True((await RequestAsync(client, token))[0].Unlocked);
+        await client.SendAsync(new GetLeaderboardMessage(), token);
+        var top = await client.ReceiveUntilAsync<LeaderboardMessage>(cancellationToken: token);
+        Assert.Equal("Alice", top.Entries[0].PlayerName);
+    }
+
+    [Fact]
     public async Task MissingDatabaseReturnsSafeErrorAndSameConnectionCanRetry()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));

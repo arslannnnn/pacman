@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Net.Sockets;
 using Microsoft.Data.Sqlite;
 using Pacman.GameLogic;
@@ -108,6 +109,9 @@ public sealed class GameSessionCoordinator
 
         switch (message)
         {
+            case SendChatMessage chat:
+                await HandleChatAsync(session, chat.Text, cancellationToken);
+                break;
             case CreateRoomMessage:
                 await HandleCreateRoomAsync(session, cancellationToken);
                 break;
@@ -365,6 +369,44 @@ public sealed class GameSessionCoordinator
                 "Player input is only accepted while participating in a running match.",
                 cancellationToken);
         }
+    }
+
+    private async Task HandleChatAsync(ClientSession sender, string? text, CancellationToken token)
+    {
+        if (!ChatText.TryNormalize(text, out string body))
+        {
+            await SendErrorAsync(sender, ProtocolErrorCodes.InvalidChatMessage,
+                "Enter 1 to 150 characters on one line.", token);
+            return;
+        }
+
+        if (!sender.TryAcceptChat())
+        {
+            await SendErrorAsync(sender, ProtocolErrorCodes.ChatRateLimited,
+                "Send at most 5 messages in 3 seconds.", token);
+            return;
+        }
+
+        Guid? roomId = sender.GetRoomId();
+        MatchRoomSnapshot? room = roomId is Guid id ? MatchManager.GetRoomSnapshot(id) : null;
+        if (roomId.HasValue && (room is null || room.Status == MatchRoomStatus.Finished
+            || !room.Participants.Any(p => p.ParticipantId == sender.ParticipantId)))
+        {
+            await SendErrorAsync(sender, ProtocolErrorCodes.RoomFinished, "Room chat is closed.", token);
+            return;
+        }
+
+        var message = new ChatMessage(sender.PlayerName, body, roomId is null ? "lobby" : "room",
+            roomId, DateTimeOffset.UtcNow);
+        var recipients = _connections.Values.Where(session => session.CanReceiveChat(roomId)
+            && (room is null || room.Participants.Any(p => p.ParticipantId == session.ParticipantId))).ToArray();
+        var options = new ParallelOptions { MaxDegreeOfParallelism = 16, CancellationToken = token };
+        await Parallel.ForEachAsync(recipients, options, async (recipient, ct) =>
+        {
+            if (sender.CanReceiveChat(roomId) && recipient.CanReceiveChat(roomId)
+                && _connections.ContainsKey(recipient.ConnectionId))
+                await SendWithTimeoutAsync(recipient, message, ct);
+        });
     }
 
     private async Task HandleGetAchievementsAsync(ClientSession session, CancellationToken cancellationToken)
@@ -738,6 +780,7 @@ public sealed class GameSessionCoordinator
     {
         private readonly object _sync = new();
         private readonly HashSet<Guid> _gameOverSent = [];
+        private readonly Queue<long> _chatTimes = new();
         private Guid? _roomId;
         private bool _publicationReady;
 
@@ -764,6 +807,30 @@ public sealed class GameSessionCoordinator
         public SocketMessageTransport Transport { get; }
 
         public Action CloseConnection { get; }
+
+        public bool TryAcceptChat()
+        {
+            lock (_sync)
+            {
+                long now = Stopwatch.GetTimestamp();
+                while (_chatTimes.TryPeek(out long oldest)
+                    && Stopwatch.GetElapsedTime(oldest, now) >= TimeSpan.FromSeconds(3))
+                    _chatTimes.Dequeue();
+
+                if (_chatTimes.Count >= 5) return false;
+                _chatTimes.Enqueue(now);
+                return true;
+            }
+        }
+
+        public bool CanReceiveChat(Guid? roomId)
+        {
+            lock (_sync)
+            {
+                return _roomId == roomId && (roomId is null
+                    || (_publicationReady && !_gameOverSent.Contains(roomId.Value)));
+            }
+        }
 
         public Guid? GetRoomId()
         {

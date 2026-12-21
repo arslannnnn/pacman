@@ -1,6 +1,6 @@
 # Проверка требований проекта
 
-Проверка **21 декабря 2026 года**. За основу взята версия `54d71e9` с 630 тестами. Для достижений добавлено 28 тестов.
+Проверка **21 декабря 2026 года**. За основу взята версия `5093c8d` с 658 тестами. Для чата добавлено 44 теста.
 
 Статусы:
 
@@ -27,7 +27,8 @@
 | SQLite и сохранение результатов | Реализовано | Схема — [ScoreDatabase.cs](../src/Pacman.Server/ScoreDatabase.cs); атомарное сохранение — [MatchResultRepository.cs](../src/Pacman.Server/MatchResultRepository.cs); интеграции — [MatchResultPersistenceIntegrationTests.cs](../tests/Pacman.Tests/MatchResultPersistenceIntegrationTests.cs). |
 | Top-Scores | Реализовано | [LeaderboardRepository.cs](../src/Pacman.Server/LeaderboardRepository.cs), сетевые DTO и запрос, экран клиента; тесты — [LeaderboardRepositoryTests.cs](../tests/Pacman.Tests/LeaderboardRepositoryTests.cs) и [LeaderboardNetworkIntegrationTests.cs](../tests/Pacman.Tests/LeaderboardNetworkIntegrationTests.cs). |
 | Достижения | Реализовано | [Пять достижений](achievements.md) по сохранённым результатам. [Сервер](../src/Pacman.Server/AchievementRepository.cs) вычисляет прогресс по имени сессии. В лобби доступны клавиша G и кнопка Achievements. |
-| Автоматические тесты | Реализовано | 658 тестов в [Pacman.Tests](../tests/Pacman.Tests/Pacman.Tests.csproj), включая [SQLite и TCP для достижений](../tests/Pacman.Tests/AchievementTests.cs) и [навигацию клиента](../tests/Pacman.Tests/ClientAchievementsControllerTests.cs). Команды приведены в [README.md](../README.md). |
+| Текстовый чат | Реализовано | [Чат лобби и комнаты](chat.md) через игровой TCP-сокет. [Сетевые тесты](../tests/Pacman.Tests/ChatNetworkTests.cs) проверяют изоляцию и ограничения, [клиентские](../tests/Pacman.Tests/ClientChatTests.cs) проверяют ввод, историю и раскладку. На двух клиентах WSLg проверены кириллица, доставка без дубликатов, управление после закрытия панели и переход к результату. |
+| Автоматические тесты | Реализовано | 702 теста в [Pacman.Tests](../tests/Pacman.Tests/Pacman.Tests.csproj), включая [SQLite и TCP для достижений](../tests/Pacman.Tests/AchievementTests.cs) и [навигацию клиента](../tests/Pacman.Tests/ClientAchievementsControllerTests.cs). Команды приведены в [README.md](../README.md). |
 | Документация архитектуры, правил и протокола | Реализовано | [architecture.md](architecture.md), [protocol.md](protocol.md), [game-rules.md](game-rules.md), [match-lifecycle.md](match-lifecycle.md), [top-scores.md](top-scores.md), [end-to-end-testing.md](end-to-end-testing.md). |
 
 ## Комплектация решения

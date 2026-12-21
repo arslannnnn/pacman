@@ -80,6 +80,8 @@ public static class ProtocolSerializer
                 MessageTypes.Leaderboard => DeserializeMessage<LeaderboardMessage>(utf8Json),
                 MessageTypes.GetAchievements => DeserializeMessage<GetAchievementsMessage>(utf8Json),
                 MessageTypes.Achievements => DeserializeMessage<AchievementsMessage>(utf8Json),
+                MessageTypes.SendChat => DeserializeMessage<SendChatMessage>(utf8Json),
+                MessageTypes.ChatMessage => DeserializeMessage<ChatMessage>(utf8Json),
                 _ => throw new ProtocolException($"Unknown message type '{type}'."),
             };
         }

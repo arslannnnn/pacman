@@ -838,6 +838,37 @@ public sealed class PacmanNetworkClientTests
         Assert.Contains("event queue is full", client.LastError, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public async Task ChatBurstDoesNotDisplaceRoomJoinedGameOverOrSnapshots()
+    {
+        using var timeout = CreateTimeout();
+        Guid room = Guid.NewGuid();
+        var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var sent = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var server = new TestSocketServer(async (transport, token) =>
+        {
+            await CompleteHandshakeAsync(transport, Guid.NewGuid(), token);
+            await start.Task.WaitAsync(token);
+            await transport.SendAsync(new RoomJoinedMessage(room, Guid.NewGuid(), 1), token);
+            for (int i = 0; i < 100; i++)
+                await transport.SendAsync(new ChatMessage("Peer", $"msg{i}", "room", room, DateTimeOffset.UtcNow), token);
+            await transport.SendAsync(new GameStateMessage(CreateDeliveryState(room, 10)), token);
+            await transport.SendAsync(new GameOverMessage(CreateDeliveryState(room, 11, "finished")), token);
+            sent.TrySetResult();
+            await transport.ReceiveAsync(token);
+        });
+        await using var client = CreateClient(server.EndPoint, "Chat", eventQueueCapacity: 2);
+        var store = new ClientGameStateStore();
+        await client.ConnectAsync(timeout.Token);
+        DrainEvents(client, store);
+        start.SetResult();
+        await sent.Task.WaitAsync(timeout.Token);
+        await DrainUntilAsync(client, store, () => store.HasGameOverReceived, timeout.Token);
+        Assert.Equal(room, store.CurrentRoomId);
+        Assert.Equal(11, store.LastSnapshotNumber);
+        Assert.Equal(NetworkConnectionState.Connected, client.State);
+    }
+
     private static PacmanNetworkClient CreateClient(
         IPEndPoint endPoint,
         string name,

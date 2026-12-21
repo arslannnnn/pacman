@@ -4,7 +4,7 @@ namespace Pacman.Client;
 
 public static class WaitingRoomRenderer
 {
-    public static void Draw(WaitingRoomViewModel model, string playerName, int width, int height)
+    public static void Draw(WaitingRoomViewModel model, string playerName, int width, int height, bool chatOpen = false)
     {
         UiText.DrawCentered("ROOM " + model.RoomCode, 40, UiStyle.TitleSize, UiPalette.AccentHeading, width);
         UiText.DrawCentered(model.Title, 105, UiStyle.HeadingSize, UiPalette.Heading, width);
@@ -20,8 +20,9 @@ public static class WaitingRoomRenderer
             395, UiStyle.SmallSize, UiPalette.SecondaryText, width);
         if (model.Error is not null)
             UiText.DrawCentered(model.Error, 445, UiStyle.SmallSize, UiPalette.Error, width);
-        UiText.DrawCentered("Click Leave or press L: lobby | F1: help | Esc: exit",
-            height - UiStyle.Gap - UiStyle.CaptionSize, UiStyle.CaptionSize, UiPalette.MutedText, width);
+        if (!chatOpen)
+            UiText.DrawCentered("L: leave | F1: help | Esc: exit",
+                height - UiStyle.Gap - UiStyle.CaptionSize, UiStyle.CaptionSize, UiPalette.MutedText, width);
     }
 
     private static void DrawSeat(int x, int y, int width, string title, string detail, Color color)

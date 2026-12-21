@@ -15,6 +15,7 @@ public static class HelpScreenRenderer
         ("Wheel", "Scroll room list"),
         ("T", "Open Top-Scores"),
         ("G", "Open Achievements"),
+        ("Y", "Lobby / room chat"),
     ];
     private static readonly (string Keys, string Action)[] OtherControls =
     [
@@ -45,7 +46,7 @@ public static class HelpScreenRenderer
         DrawPanel("MATCH & NAVIGATION", UiStyle.Margin + panelWidth + UiStyle.Gap, panelWidth, OtherControls);
         UiButton back = CreateBackButton(width, height);
         back.Draw(LobbyPointerInput.Contains(back.Bounds, pointer.X, pointer.Y));
-        UiText.DrawCentered("Close help to return to the current screen.", height - UiStyle.Gap - UiStyle.CaptionSize,
+        UiText.DrawCentered("Chat: Enter send | Backspace delete | Esc close", height - UiStyle.Gap - UiStyle.CaptionSize,
             UiStyle.CaptionSize, UiPalette.MutedText, width);
     }
 
@@ -57,7 +58,7 @@ public static class HelpScreenRenderer
         UiText.Draw(heading, x + UiStyle.Gap, 164, UiStyle.SmallSize, UiPalette.Heading, width - 2 * UiStyle.Gap);
         for (int i = 0; i < controls.Count; i++)
         {
-            int y = 206 + i * 35;
+            int y = 202 + i * 32;
             int keyWidth = Math.Min(132, Math.Max(0, width / 2));
             UiText.Draw(controls[i].Keys, x + UiStyle.Gap, y, UiStyle.CaptionSize, UiPalette.Highlight, keyWidth - UiStyle.SmallGap);
             UiText.Draw(controls[i].Action, x + UiStyle.Gap + keyWidth, y, UiStyle.CaptionSize,

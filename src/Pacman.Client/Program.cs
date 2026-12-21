@@ -30,6 +30,7 @@ var lobbyController = new ClientLobbyController(networkClient, gameStateStore);
 var inputController = new ClientInputController(networkClient, gameStateStore);
 var leaderboardController = new ClientLeaderboardController(networkClient);
 var achievements = new ClientAchievementsController(networkClient);
+var chat = new ClientChatController(networkClient);
 var gameRenderer = new GameRenderer();
 var roomViewport = new LobbyRoomListViewport();
 var leaderboardRenderer = new LeaderboardRenderer();
@@ -53,6 +54,7 @@ Raylib.SetExitKey(KeyboardKey.Null);
 Raylib.SetTargetFPS(60);
 Raylib.SetWindowMinSize(640, 480);
 var uiCanvas = new UiCanvas();
+var chatRenderer = new ChatRenderer();
 
 try
 {
@@ -62,11 +64,17 @@ try
 
         while (networkClient.TryReadEvent(out PacmanNetworkEvent? networkEvent))
         {
+            if (networkEvent is MessageReceivedEvent received && ClientChatController.IsChatEvent(received))
+            {
+                chat.HandleEvent(networkEvent, gameStateStore);
+                continue;
+            }
             achievements.HandleEvent(networkEvent);
             if (networkEvent is not MessageReceivedEvent
                 { Message: ErrorMessage { Code: ProtocolErrorCodes.AchievementsUnavailable } })
                 lobbyController.HandleEvent(networkEvent);
             leaderboardController.HandleEvent(networkEvent);
+            chat.Synchronize(gameStateStore);
 
             if (inputController.HandleEvent(networkEvent))
             {
@@ -124,7 +132,7 @@ try
         bool leftPressed = Raylib.IsMouseButtonPressed(MouseButton.Left);
         bool escapePressed = Raylib.IsKeyPressed(KeyboardKey.Escape);
         UiButton helpBack = HelpScreenRenderer.CreateBackButton(screenWidth, screenHeight);
-        bool helpConsumesInput = helpOverlay.HandleInput(
+        bool helpConsumesInput = !chat.IsOpen && helpOverlay.HandleInput(
             togglePressed: Raylib.IsKeyPressed(KeyboardKey.F1),
             escapePressed: escapePressed,
             backspacePressed: Raylib.IsKeyPressed(KeyboardKey.Backspace),
@@ -133,26 +141,33 @@ try
         var roomList = lobbyController.Rooms;
         roomViewport.Synchronize(roomList.Count, lobbyController.SelectedRoomIndex);
         bool showStats = showLeaderboard || achievements.IsOpen;
+        bool chatAvailable = !helpConsumesInput && !showStats && !showMatchResult
+            && !lobbyController.IsActionPending && lobbyActionTask is null
+            && networkClient.State == NetworkConnectionState.Connected;
+        bool chatConsumesInput = chat.HandleInput(chatAvailable, Raylib.IsKeyPressed(KeyboardKey.Y),
+            escapePressed, Raylib.IsKeyPressed(KeyboardKey.Backspace) || Raylib.IsKeyPressedRepeat(KeyboardKey.Backspace),
+            Raylib.IsKeyPressed(KeyboardKey.Enter), Raylib.GetCharPressed);
+        bool inputBlocked = helpConsumesInput || chatConsumesInput;
         UiButton achievementsButton = AchievementsRenderer.LobbyButton(
             lobbyActionTask is null && !lobbyController.IsActionPending && gameStateStore.CurrentRoomId is null);
         bool overAchievements = LobbyPointerInput.Contains(achievementsButton.Bounds, pointer.X, pointer.Y);
-        if (!helpConsumesInput && !showStats && !showMatchResult && !isRunningMatch && waitingRoom is null)
+        if (!inputBlocked && !showStats && !showMatchResult && !isRunningMatch && waitingRoom is null)
         {
             var viewport = roomViewport.GetLayout(roomList.Count, screenWidth).ViewportBounds;
             if (LobbyPointerInput.Contains(viewport, pointer.X, pointer.Y))
                 roomViewport.Scroll(roomList.Count, Raylib.GetMouseWheelMove());
         }
-        LobbyPointerAction pointerAction = !helpConsumesInput && !showStats && !showMatchResult && !isRunningMatch
+        LobbyPointerAction pointerAction = !inputBlocked && !showStats && !showMatchResult && !isRunningMatch
             ? LobbyPointerInput.GetAction(CreateLobbyButtons(), pointer.X, pointer.Y, leftPressed)
             : LobbyPointerAction.None;
         LeaderboardAction statsAction = showStats
             ? CreateStatsControls().GetAction(pointer.X, pointer.Y, leftPressed,
                 refreshPressed: Raylib.IsKeyPressed(KeyboardKey.R),
                 backPressed: escapePressed || Raylib.IsKeyPressed(KeyboardKey.Backspace),
-                inputBlocked: helpConsumesInput)
+                inputBlocked: inputBlocked)
             : LeaderboardAction.None;
 
-        if (helpConsumesInput)
+        if (inputBlocked)
         {
             pendingInput = null;
         }
@@ -186,6 +201,7 @@ try
                 && lobbyController.ReturnToLobbyAfterFinishedMatch())
             {
                 inputController.Reset();
+                chat.Synchronize(gameStateStore);
                 showMatchResult = false;
                 matchResult = null;
                 currentGameState = null;
@@ -297,7 +313,7 @@ try
         }
         else if (waitingRoom is not null)
         {
-            WaitingRoomRenderer.Draw(waitingRoom, launchOptions.ClientName, screenWidth, screenHeight);
+            WaitingRoomRenderer.Draw(waitingRoom, launchOptions.ClientName, screenWidth, screenHeight, chat.IsOpen);
             foreach (UiButton button in CreateLobbyButtons())
                 button.Draw(LobbyPointerInput.Contains(button.Bounds, pointer.X, pointer.Y));
         }
@@ -367,17 +383,18 @@ try
                 button.Draw(LobbyPointerInput.Contains(button.Bounds, pointer.X, pointer.Y));
             }
 
-            UiText.Draw(
-                "Wheel Scroll | Click/Arrows Select | Enter Join | F1 Help | Esc Exit",
-                UiStyle.Margin,
-                screenHeight - UiStyle.Gap - UiStyle.CaptionSize,
-                UiStyle.CaptionSize,
-                UiPalette.MutedText);
+            if (!chat.IsOpen)
+                UiText.Draw("Wheel Scroll | Click/Arrows Select | Enter Join | F1 Help | Esc Exit",
+                    146, screenHeight - UiStyle.Gap - UiStyle.CaptionSize, UiStyle.CaptionSize, UiPalette.MutedText);
         }
 
-        if (!helpOverlay.IsOpen && isRunningMatch && !showLeaderboard && !achievements.IsOpen && !showMatchResult)
+        if (!chat.IsOpen && !helpOverlay.IsOpen && isRunningMatch && !showLeaderboard && !achievements.IsOpen && !showMatchResult)
             UiText.DrawCentered("F1: help | L: leave match | Esc: exit",
                 screenHeight - UiStyle.Gap - UiStyle.CaptionSize, UiStyle.CaptionSize, UiPalette.MutedText, screenWidth);
+
+        if (!helpOverlay.IsOpen && !showLeaderboard && !achievements.IsOpen && !showMatchResult
+            && networkClient.State == NetworkConnectionState.Connected)
+            chatRenderer.Draw(chat);
 
         uiCanvas.EndFrame(viewportTransform);
     }
@@ -393,6 +410,7 @@ finally
 
     await networkClient.DisposeAsync();
     await connectionTask;
+    chatRenderer.Dispose();
     uiCanvas.Dispose();
     Raylib.CloseWindow();
 }

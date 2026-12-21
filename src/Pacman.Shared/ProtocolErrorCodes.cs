@@ -20,4 +20,6 @@ public static class ProtocolErrorCodes
     public const string InvalidLimit = "invalid_limit";
     public const string LeaderboardUnavailable = "leaderboard_unavailable";
     public const string AchievementsUnavailable = "achievements_unavailable";
+    public const string InvalidChatMessage = "invalid_chat_message";
+    public const string ChatRateLimited = "chat_rate_limited";
 }

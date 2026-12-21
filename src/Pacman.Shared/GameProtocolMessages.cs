@@ -83,3 +83,14 @@ public sealed record AchievementsMessage(AchievementEntryDto[] Entries) : Protoc
 {
     public override string Type => MessageTypes.Achievements;
 }
+
+public sealed record SendChatMessage(string Text) : ProtocolMessage
+{
+    public override string Type => MessageTypes.SendChat;
+}
+
+public sealed record ChatMessage(
+    string SenderName, string Text, string Channel, Guid? RoomId, DateTimeOffset SentAtUtc) : ProtocolMessage
+{
+    public override string Type => MessageTypes.ChatMessage;
+}

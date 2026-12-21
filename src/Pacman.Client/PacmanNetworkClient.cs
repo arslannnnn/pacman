@@ -8,10 +8,12 @@ public sealed class PacmanNetworkClient :
     IClientInputSender,
     IClientLeaderboardSender,
     IClientAchievementsSender,
+    IClientChatSender,
     IAsyncDisposable
 {
     private readonly PacmanNetworkClientOptions _options;
     private readonly Channel<PacmanNetworkEvent> _criticalEvents;
+    private readonly Queue<MessageReceivedEvent> _chatEvents = new();
     private readonly CancellationTokenSource _lifetimeCancellation = new();
     private readonly TaskCompletionSource _connectFinished = new(
         TaskCreationOptions.RunContinuationsAsynchronously);
@@ -264,6 +266,12 @@ public sealed class PacmanNetworkClient :
             {
                 networkEvent = _latestGameStateEvent;
                 _latestGameStateEvent = null;
+                return true;
+            }
+
+            if (_chatEvents.TryDequeue(out var chat))
+            {
+                networkEvent = chat;
                 return true;
             }
         }
@@ -579,7 +587,22 @@ public sealed class PacmanNetworkClient :
             if (networkEvent is ConnectionStateChangedEvent stateChanged)
             {
                 _latestStateEvent = stateChanged;
+                _chatEvents.Clear();
                 return true;
+            }
+
+            if (networkEvent is MessageReceivedEvent received)
+            {
+                if (ClientChatController.IsChatEvent(received))
+                {
+                    if (_chatEvents.Count == ClientChatController.HistoryLimit)
+                        _chatEvents.Dequeue();
+                    _chatEvents.Enqueue(received);
+                    return true;
+                }
+
+                if (received.Message is RoomCreatedMessage or RoomJoinedMessage or RoomLeftMessage or GameOverMessage)
+                    _chatEvents.Clear();
             }
 
             if (networkEvent is MessageReceivedEvent { Message: GameStateMessage })

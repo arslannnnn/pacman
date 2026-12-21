@@ -276,15 +276,16 @@ public sealed class PacmanTcpServer : IAsyncDisposable
 
             connection.ClientName = hello.ClientName;
             connection.IsHandshakeComplete = true;
+            // A registered session can immediately receive lobby broadcasts.
+            await connection.Transport.SendAsync(
+                new WelcomeMessage(ProtocolConstants.CurrentVersion, connection.Id),
+                cancellationToken);
+
             _coordinator.RegisterConnection(
                 connection.Id,
                 connection.Transport,
                 connection.Close,
                 hello.ClientName);
-
-            await connection.Transport.SendAsync(
-                new WelcomeMessage(ProtocolConstants.CurrentVersion, connection.Id),
-                cancellationToken);
 
             while (!cancellationToken.IsCancellationRequested)
             {
