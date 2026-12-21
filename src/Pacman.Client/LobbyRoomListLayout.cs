@@ -1,3 +1,5 @@
+using Pacman.Shared;
+
 namespace Pacman.Client;
 
 /// <summary>One layout shared by visible room rows and mouse hit testing.</summary>
@@ -26,6 +28,18 @@ public sealed record LobbyRoomListLayout(int FirstVisible, int VisibleCount, int
 
     public string RangeText(int roomCount) => VisibleCount == 0 ? "0 / 0"
         : $"{FirstVisible + 1}-{FirstVisible + VisibleCount} / {roomCount}";
+
+    public string? HiddenSelectionHint(IReadOnlyList<RoomInfoDto> rooms, int selectedIndex)
+    {
+        if (selectedIndex < 0 || selectedIndex >= rooms.Count || VisibleCount == 0)
+            return null;
+        if (selectedIndex >= FirstVisible && selectedIndex < FirstVisible + VisibleCount)
+            return null;
+
+        string direction = selectedIndex < FirstVisible ? "above" : "below";
+        string code = rooms[selectedIndex].RoomId.ToString("N")[..8];
+        return $"Selected {code} ({direction})";
+    }
 
     public MazeRectangle? ScrollThumb(int roomCount)
     {

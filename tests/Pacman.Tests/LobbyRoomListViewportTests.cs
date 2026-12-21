@@ -1,9 +1,29 @@
 using Pacman.Client;
+using Pacman.Shared;
 
 namespace Pacman.Tests;
 
 public sealed class LobbyRoomListViewportTests
 {
+    [Theory]
+    [InlineData(0, -100, "Selected 00000001 (above)")]
+    [InlineData(9, 100, "Selected 0000000a (below)")]
+    public void ScrollingAwayIdentifiesTheActualJoinTargetUntilRevealed(int selected, int wheel, string hint)
+    {
+        var rooms = Enumerable.Range(1, 10)
+            .Select(i => new RoomInfoDto(new Guid(i, 0, 0, new byte[8]), "waiting", 1, 2)).ToArray();
+        var viewport = new LobbyRoomListViewport();
+        viewport.Synchronize(rooms.Length, selected);
+        viewport.Scroll(rooms.Length, wheel);
+        var scrolled = viewport.GetLayout(rooms.Length, 800);
+
+        Assert.Equal(hint, scrolled.HiddenSelectionHint(rooms, selected));
+        Assert.Null(scrolled.HiddenSelectionHint(rooms, -1));
+        Assert.Null(scrolled.HiddenSelectionHint(rooms, rooms.Length));
+        viewport.Reveal(rooms.Length, selected);
+        Assert.Null(viewport.GetLayout(rooms.Length, 800).HiddenSelectionHint(rooms, selected));
+    }
+
     [Theory]
     [InlineData(0, -10, 0)]
     [InlineData(5, -10, 0)]

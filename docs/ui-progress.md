@@ -536,3 +536,10 @@ The result screen now uses a centered Return to lobby button for every
 outcome. A click and Enter use the same local return action, after help input
 has been handled. Panel tests check the full button height and three new
 scaled-window tests check the target and surrounding inactive space.
+
+## UI-24 — Keep the selected room identifiable while scrolling
+
+The room list header shows the selected room code and direction whenever
+the wheel moves that row out of view. The range keeps its own space. Joining
+still uses the existing selection. Two headless cases check scrolling in
+both directions, missing selections and restoring the selected row.

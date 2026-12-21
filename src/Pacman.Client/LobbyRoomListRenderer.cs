@@ -7,9 +7,12 @@ public static class LobbyRoomListRenderer
 {
     public static void Draw(IReadOnlyList<RoomInfoDto> rooms, int selectedIndex, LobbyRoomListLayout layout)
     {
-        UiText.Draw("Rooms (R to refresh):", UiStyle.Margin, LobbyRoomListLayout.TitleY,
-            UiStyle.HeadingSize, UiPalette.Heading);
-        UiText.Draw(layout.RangeText(rooms.Count), layout.ScreenWidth - 200, LobbyRoomListLayout.TitleY,
+        string? hint = layout.HiddenSelectionHint(rooms, selectedIndex);
+        int rangeX = layout.ScreenWidth - 200;
+        UiText.Draw(hint ?? "Rooms (R to refresh):", UiStyle.Margin, LobbyRoomListLayout.TitleY,
+            UiStyle.HeadingSize, hint is null ? UiPalette.Heading : UiPalette.Highlight,
+            rangeX - UiStyle.Margin - UiStyle.Gap);
+        UiText.Draw(layout.RangeText(rooms.Count), rangeX, LobbyRoomListLayout.TitleY,
             UiStyle.SmallSize, UiPalette.SecondaryText, 180);
         if (rooms.Count == 0)
             UiText.Draw("No rooms. Create one or refresh.", UiStyle.Margin + UiStyle.Gap,
