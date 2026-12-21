@@ -168,7 +168,9 @@ try
         {
             pendingInput = null;
 
-            if (Raylib.IsKeyPressed(KeyboardKey.Enter)
+            var back = MatchResultScreenLayout.ReturnButton(screenWidth, screenHeight);
+            bool returnClicked = leftPressed && LobbyPointerInput.Contains(back.Bounds, pointer.X, pointer.Y);
+            if ((Raylib.IsKeyPressed(KeyboardKey.Enter) || returnClicked)
                 && lobbyController.ReturnToLobbyAfterFinishedMatch())
             {
                 inputController.Reset();
@@ -263,7 +265,7 @@ try
         }
         else if (showMatchResult && matchResult is not null)
         {
-            gameRenderer.DrawMatchResult(matchResult, screenWidth, screenHeight);
+            gameRenderer.DrawMatchResult(matchResult, screenWidth, screenHeight, pointer);
         }
         else if (isRunningMatch)
         {

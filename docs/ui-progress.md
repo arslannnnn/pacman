@@ -529,3 +529,10 @@ headless cases cover the boundary and unchanged source names. The built-in
 font still determines which glyphs appear. Follow-up findings include a
 keyboard-only result action, hidden room selection after scrolling and a
 missing indication when a player drops out of play.
+
+## UI-23 — Return to the lobby by mouse
+
+The result screen now uses a centered Return to lobby button for every
+outcome. A click and Enter use the same local return action, after help input
+has been handled. Panel tests check the full button height and three new
+scaled-window tests check the target and surrounding inactive space.

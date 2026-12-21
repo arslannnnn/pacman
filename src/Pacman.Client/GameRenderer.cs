@@ -31,8 +31,11 @@ public sealed class GameRenderer
     public void DrawMatchResult(
         MatchResultViewModel result,
         int screenWidth,
-        int screenHeight)
+        int screenHeight,
+        Vector2? pointer = null)
     {
+        var back = MatchResultScreenLayout.ReturnButton(screenWidth, screenHeight);
+        back.Draw(pointer is Vector2 mouse && LobbyPointerInput.Contains(back.Bounds, mouse.X, mouse.Y));
         if (MatchResultScreenRenderer.TryDraw(result, screenWidth, screenHeight))
             return;
 
@@ -42,10 +45,10 @@ public sealed class GameRenderer
         DrawResultPlayer(result.PlayerTwo, 290, screenWidth);
         UiText.DrawCentered(result.ReasonText, 390, UiStyle.BodySize, UiPalette.SecondaryText, screenWidth);
         UiText.DrawCentered(
-            "ENTER: return to lobby   ESC: exit   F1: help",
-            screenHeight - 80,
-            UiStyle.BodySize,
-            UiPalette.Highlight,
+            "Esc: exit | F1: help",
+            screenHeight - UiStyle.Margin - UiStyle.CaptionSize,
+            UiStyle.CaptionSize,
+            UiPalette.MutedText,
             screenWidth);
     }
 

@@ -2,8 +2,15 @@ namespace Pacman.Client;
 
 public sealed record MatchResultScreenLayout(
     MazeRectangle Banner, MazeRectangle PlayerOne, MazeRectangle PlayerTwo,
-    MazeRectangle Reason, int ReturnHintY, int FooterY)
+    MazeRectangle Reason, int FooterY)
 {
+    public static UiButton ReturnButton(int width, int height)
+    {
+        int buttonWidth = Math.Clamp(width - 2 * UiStyle.Margin, 0, 280);
+        return new("Return to lobby (Enter)",
+            new((width - buttonWidth) / 2f, height - 80, buttonWidth, UiButton.Height));
+    }
+
     public static MatchResultScreenLayout? Create(LocalMatchOutcome outcome, int width, int height)
     {
         // Keep the existing result renderer as a fallback outside this screen's supported size.
@@ -20,6 +27,6 @@ public sealed record MatchResultScreenLayout(
             new(margin, cardY, cardWidth, cardHeight),
             new(margin + cardWidth + UiStyle.Margin, cardY, cardWidth, cardHeight),
             new(margin, cardY + cardHeight + UiStyle.Margin, contentWidth, 56),
-            height - 80, height - UiStyle.Margin - UiStyle.CaptionSize);
+            height - UiStyle.Margin - UiStyle.CaptionSize);
     }
 }

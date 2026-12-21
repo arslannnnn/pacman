@@ -30,9 +30,29 @@ public sealed class MatchResultScreenLayoutTests
         Assert.Equal(layout.PlayerOne.Y, layout.PlayerTwo.Y);
         Assert.True(layout.PlayerOne.Height >= 132);
         Assert.True(layout.PlayerOne.Y + layout.PlayerOne.Height < layout.Reason.Y);
-        Assert.True(layout.Reason.Y + layout.Reason.Height < layout.ReturnHintY);
-        Assert.True(layout.ReturnHintY + UiStyle.BodySize < layout.FooterY);
+        var back = MatchResultScreenLayout.ReturnButton(width, height).Bounds;
+        Assert.True(layout.Reason.Y + layout.Reason.Height < back.Y);
+        Assert.True(back.Y + back.Height < layout.FooterY);
         Assert.True(layout.FooterY + UiStyle.CaptionSize <= height);
+    }
+
+    [Theory]
+    [InlineData(640, 480)]
+    [InlineData(1280, 720)]
+    [InlineData(800, 900)]
+    public void ReturnTargetFollowsScaledCanvasAndExcludesTheFooter(int width, int height)
+    {
+        var viewport = UiViewport.Create(width, height);
+        var button = MatchResultScreenLayout.ReturnButton(UiViewport.DesignWidth, UiViewport.DesignHeight);
+        bool Hits(float x, float y)
+        {
+            var point = viewport.ToCanvas(new(x, y));
+            return LobbyPointerInput.Contains(button.Bounds, point.X, point.Y);
+        }
+
+        Assert.True(Hits(width / 2f, viewport.Y + 536 * viewport.Scale));
+        Assert.False(Hits(width / 2f, viewport.Y + 570 * viewport.Scale));
+        Assert.False(Hits(viewport.X + 100 * viewport.Scale, viewport.Y + 536 * viewport.Scale));
     }
 
     [Theory]

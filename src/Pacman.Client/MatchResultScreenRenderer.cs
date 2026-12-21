@@ -21,7 +21,6 @@ public static class MatchResultScreenRenderer
         DrawPlayer(result.PlayerTwo, layout.PlayerTwo, result.LocalOutcome);
         Panel(layout.Reason, UiPalette.ButtonBackground, UiPalette.Border);
         Centered(result.ReasonText, layout.Reason, 18, UiStyle.BodySize, UiPalette.SecondaryText);
-        UiText.DrawCentered("ENTER: return to lobby", layout.ReturnHintY, UiStyle.BodySize, UiPalette.Highlight, width);
         UiText.DrawCentered("Esc: exit | F1: help", layout.FooterY, UiStyle.CaptionSize, UiPalette.MutedText, width);
         return true;
     }
